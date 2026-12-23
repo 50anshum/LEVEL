@@ -22,6 +22,8 @@ import {
   type KindId,
   type World,
   type WorldConfig,
+  isHole,
+  resizeParticle,
 } from '../../../physics/sandbox';
 import { mulberry32 } from '../../../physics/random';
 import type { ExperimentContext, ExperimentInstance, LabPointer, Params, Stat } from '../../types';
@@ -38,6 +40,8 @@ const K = KIND_INDEX;
 interface SandboxParams {
   place: 'orbit' | 'rest';
   newMass: number;
+  size: number;
+  sizeAll: boolean;
   speed: number;
   slowmo: boolean;
   gw: boolean;
@@ -89,11 +93,11 @@ function addOrbiting(w: World, cfg: WorldConfig, kind: KindId, x: number, y: num
   addParticle(w, kind, x, y, vx, vy);
 }
 
-function addAtomCluster(w: World, x: number, y: number, rings: number, vx = 0, vy = 0): void {
-  const d = 1.12 * 1.1; // near the Lennard-Jones minimum 2^(1/6) σ
+function addAtomCluster(w: World, x: number, y: number, rings: number, vx = 0, vy = 0, size = 1): void {
+  const d = 1.12 * 1.1 * size; // near the Lennard-Jones minimum 2^(1/6) σ, which grows with size
   for (let q = -rings; q <= rings; q++) {
     for (let r = Math.max(-rings, -q - rings); r <= Math.min(rings, -q + rings); r++) {
-      addParticle(w, 'atom', x + d * (q + r / 2), y + d * r * (Math.sqrt(3) / 2), vx, vy);
+      addParticle(w, 'atom', x + d * (q + r / 2), y + d * r * (Math.sqrt(3) / 2), vx, vy, undefined, size);
     }
   }
 }
@@ -173,6 +177,14 @@ const PRESETS: Record<string, Builder> = {
     const rand = mulberry32(7);
     for (let k = 0; k < 160; k++) addParticle(w, 'atom', (rand() - 0.5) * 50, 2 + rand() * 15, (rand() - 0.5) * 0.6, (rand() - 0.5) * 0.6);
     return { view: 28, params: { speed: 4, G: 0, k: 1, B: 0, g: 0.2, walls: true } };
+  },
+  whiteblack: (w) => {
+    // Equal masses on a circular orbit; the white hole sends out light the black hole can swallow.
+    const a = 26;
+    const v = Math.sqrt(200 / a) / 2;
+    addParticle(w, 'whitehole', -a / 2, 0, 0, -v);
+    addParticle(w, 'blackhole', a / 2, 0, 0, v);
+    return { view: 45, params: { G: 1, k: 1, B: 0, g: 0, walls: false } };
   },
   blank: () => ({ view: 40, params: { G: 1, k: 1, B: 0, g: 0, walls: false } }),
 };
@@ -472,9 +484,37 @@ export function create(ctx: ExperimentContext, initial: Params, presetId: string
       for (let i = 0; i < w.n; i++) {
         const kind = w.kind[i];
         const isBh = kind === K.blackhole;
-        if ((pass === 1) !== isBh) continue;
+        if ((pass === 1) !== isHole(kind)) continue;
         const sx = X(w.x[i]);
         const sy = Y(w.y[i]);
+        if (kind === K.whitehole) {
+          const rad = Math.max(horizonRadius(cfg.G, w.m[i]) * cam.scale, 5);
+          // A bright disc with short outward rays: everything leaves, nothing enters.
+          const glow = c.createRadialGradient(sx, sy, rad * 0.6, sx, sy, rad * 2.4);
+          glow.addColorStop(0, 'rgba(244,251,246,0.35)');
+          glow.addColorStop(1, 'rgba(244,251,246,0)');
+          c.fillStyle = glow;
+          c.beginPath();
+          c.arc(sx, sy, rad * 2.4, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = 'rgba(255,193,85,0.6)';
+          c.lineWidth = 1.2;
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + w.t * 0.3;
+            c.beginPath();
+            c.moveTo(sx + Math.cos(a) * rad * 1.15, sy + Math.sin(a) * rad * 1.15);
+            c.lineTo(sx + Math.cos(a) * rad * 1.6, sy + Math.sin(a) * rad * 1.6);
+            c.stroke();
+          }
+          c.fillStyle = SANDBOX_COLOURS.whitehole;
+          c.beginPath();
+          c.arc(sx, sy, rad, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = th.amber;
+          c.lineWidth = 1.5;
+          c.stroke();
+          continue;
+        }
         if (isBh) {
           const rs = horizonRadius(cfg.G, w.m[i]) * cam.scale;
           const rad = Math.max(rs, 5);
@@ -506,10 +546,11 @@ export function create(ctx: ExperimentContext, initial: Params, presetId: string
           c.stroke();
           continue;
         }
-        let rad = spec.radius * cam.scale;
-        if (kind === K.star) rad = Math.max(rad * Math.cbrt(w.m[i] / 100), 5);
-        else if (kind === K.planet) rad = Math.max(rad * Math.cbrt(w.m[i]), 2.5);
+        let rad = contactRadius(w, i, cfg.G) * cam.scale;
+        if (kind === K.star) rad = Math.max(rad, 5);
+        else if (kind === K.planet) rad = Math.max(rad, 2.5);
         else rad = Math.max(rad, kind === K.atom ? 2 : 2.6);
+        void spec;
         const hollow = kind === K.positron || kind === K.antiproton;
         if (kind === K.star) {
           c.fillStyle = 'rgba(255,193,85,0.18)';
@@ -628,10 +669,10 @@ export function create(ctx: ExperimentContext, initial: Params, presetId: string
     }
     const v: [number, number] = thrown ?? (p.place === 'orbit' ? orbitVelocity(w, cfg, kind, x, y) : [0, 0]);
     if (kind === 'atom') {
-      if (room(7)) addAtomCluster(w, x, y, 1, v[0], v[1]);
+      if (room(7)) addAtomCluster(w, x, y, 1, v[0], v[1], p.size);
     } else if (room(1)) {
-      const mass = kind === 'star' || kind === 'blackhole' ? p.newMass : undefined;
-      addParticle(w, kind, x, y, v[0], v[1], mass);
+      const mass = kind === 'star' || kind === 'blackhole' || kind === 'whitehole' ? p.newMass : undefined;
+      addParticle(w, kind, x, y, v[0], v[1], mass, p.size);
     }
     computeForces(w, cfg);
   }
@@ -681,6 +722,10 @@ export function create(ctx: ExperimentContext, initial: Params, presetId: string
     }
     out.push({ key: 'gwe', label: 'Energy in gravitational waves', value: (w.gwWork + w.gwMergerEnergy).toExponential(2), help: 'Before merging: the quadrupole-formula flux (Peters & Mathews 1963). At a merger: the mass lost × c², from a fit to numerical relativity.' });
     if (w.swallowed) out.push({ key: 'sw', label: 'Swallowed by black holes', value: String(w.swallowed) });
+    if (countKinds(w).whitehole) {
+      out.push({ key: 'wh', label: 'White holes', value: `${w.whEmitted} photons sent out, ${w.whBounces} bounces off a horizon`, tone: 'warn', help: 'Speculative object: a solution of general relativity that has never been observed and is thought to be unstable (Eardley 1974).' });
+    }
+    if (p.size !== 1) out.push({ key: 'size', label: 'Size', value: `×${p.size < 1 ? p.size.toFixed(2) : p.size.toPrecision(3)}${p.sizeAll ? ' (everything)' : ' (new objects)'}` });
     if (w.annihilations) out.push({ key: 'ann', label: 'Annihilations', value: String(w.annihilations), help: 'Each one turned a particle and its antiparticle into two photons.' });
     if (escaped) out.push({ key: 'esc', label: 'Flew out of range', value: String(escaped) });
     out.push({ key: 'E', label: 'Mechanical energy', value: w.n ? energy(w, cfg).toPrecision(5) : '–', help: 'Kinetic + gravitational + electric + atomic. Constant unless something merges, is swallowed, annihilates or radiates.' });
@@ -842,7 +887,11 @@ export function create(ctx: ExperimentContext, initial: Params, presetId: string
     render,
     reset: (id?: string) => start(id ?? preset),
     setParams(patch: Params) {
+      const resize = 'size' in patch && (patch as unknown as SandboxParams).size !== p.size;
       Object.assign(p, patch);
+      if (resize && p.sizeAll) {
+        for (let i = 0; i < w.n; i++) resizeParticle(w, i, p.size);
+      }
       syncCfg();
       if (!p.trails) trails.clear();
       computeForces(w, cfg);

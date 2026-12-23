@@ -127,6 +127,15 @@ describe('prompt parser: particle sandbox', () => {
   });
 });
 
+describe('prompt parser: white hole in the sandbox', () => {
+  it('a white hole and a black hole opens the sandbox preset', () => {
+    for (const q of ['a white hole and a black hole', 'white hole meets black hole']) {
+      const r = parsePrompt(q, EXPERIMENTS);
+      expect(r).toMatchObject({ ok: true, experiment: 'sandbox', preset: 'whiteblack' });
+    }
+  });
+});
+
 describe('prompt parser: double slit', () => {
   const run = (q: string) => parsePrompt(q, EXPERIMENTS);
   it('routes the classic experiments', () => {

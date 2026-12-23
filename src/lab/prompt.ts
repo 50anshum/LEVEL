@@ -110,6 +110,7 @@ const PRESET_WORDS: Record<string, Record<string, string[]>> = {
     merger: ['spiral', 'spiralling', 'spiraling', 'inspiral', 'orbiting each other', 'binary black hole', 'merging black holes', 'black hole merger', 'chirp', 'gravitational wave', 'ligo', 'ringdown'],
     unequal: ['unequal', 'different mass', 'heavy and a light black hole'],
     triple: ['three black holes', '3 black holes'],
+    whiteblack: ['white hole and a black hole', 'white hole and black hole', 'black hole and a white hole', 'black hole and white hole', 'white hole meets', 'white hole vs black hole', 'white hole versus black hole'],
     zoo: ['everything', 'bit of everything', 'all kinds', 'every particle', 'zoo'],
     atoms: ['hydrogen', 'bohr', 'electron orbiting', 'electrons orbiting'],
     antimatter: ['antimatter', 'anti-matter', 'positron', 'antiproton', 'annihilat', 'positronium'],
@@ -590,6 +591,11 @@ function sandboxCounts(text: string): { type: string; count: number }[] {
 }
 
 function sandboxSpecific(text: string, preset: string, params: Params, understood: string[], notes: string[]): NBodyOutcome {
+  if (preset === 'whiteblack') {
+    understood.push('A white hole and a black hole (the white hole is speculative).');
+    applySandboxFlags(text, params, understood);
+    return { ok: true, preset };
+  }
   const items = sandboxCounts(text);
   // "Two charged particles": opposite charges unless the prompt says which.
   const charged = text.match(new RegExp(`${NUM}\\s+(?:oppositely\\s+)?charged\\s+(?:particles?|bodies|balls?|things)`));

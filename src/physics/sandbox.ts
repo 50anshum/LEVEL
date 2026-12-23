@@ -17,6 +17,14 @@
 //   fit of Husa et al. (2016) and its spin that of Rezzolla et al. (2008); ringdown uses the
 //   quasinormal-mode fits of Berti, Cardoso & Will (2006).
 // - A particle and its antiparticle that touch annihilate into two photons, back to back.
+// - White holes (speculative): outside the horizon a white hole has the same Schwarzschild
+//   geometry as a black hole, so it attracts in the same way. Nothing can cross its horizon
+//   inward, so anything that reaches it bounces off elastically, and it keeps sending out light.
+//   No white hole has been observed, and Eardley (1974) showed they would be unstable.
+// - Size: every particle carries a size factor s. Its radius is s times its kind's radius and
+//   its mass s times the kind's mass (a sandbox simplification; real bodies of equal density
+//   would scale mass as s³). Black and white holes follow their mass, so their horizon grows
+//   with s. Photons have no size.
 
 export const C = 10;
 export const C2 = C * C;
@@ -25,6 +33,7 @@ export type KindId =
   | 'star'
   | 'planet'
   | 'blackhole'
+  | 'whitehole'
   | 'proton'
   | 'neutron'
   | 'electron'
@@ -50,6 +59,7 @@ export const KINDS: KindSpec[] = [
   { id: 'star', label: 'Star', mass: 100, charge: 0, radius: 2.2, soft: 1.2 },
   { id: 'planet', label: 'Planet', mass: 1, charge: 0, radius: 0.8, soft: 0.3 },
   { id: 'blackhole', label: 'Black hole', mass: 100, charge: 0, radius: 0, soft: 0 },
+  { id: 'whitehole', label: 'White hole', mass: 100, charge: 0, radius: 0, soft: 0 },
   { id: 'proton', label: 'Proton', mass: 1, charge: 2, radius: 0.35, soft: 0.2, anti: 'antiproton' },
   { id: 'neutron', label: 'Neutron', mass: 1, charge: 0, radius: 0.35, soft: 0.2 },
   { id: 'electron', label: 'Electron', mass: 0.05, charge: -2, radius: 0.2, soft: 0.2, anti: 'positron' },
@@ -67,9 +77,15 @@ export const COULOMB_SOFT = 0.3;
 /** Lennard-Jones size and well depth for atoms. */
 export const LJ_SIGMA = 1.1;
 export const LJ_EPS = 1;
-const LJ_RC = 2.5 * LJ_SIGMA;
 /** Distance at which a particle and its antiparticle annihilate. */
 export const ANNIHILATE_R = 0.35;
+/** A white hole sends out one photon every this many time units. */
+export const WHITE_HOLE_EMIT_DT = 1;
+/** White holes stop emitting while this many photons are already in flight. */
+export const WHITE_HOLE_PHOTON_CAP = 240;
+/** Size factors allowed for particles. */
+export const SIZE_MIN = 0.1;
+export const SIZE_MAX = 100;
 
 export interface WorldConfig {
   G: number;
@@ -127,6 +143,8 @@ export interface World {
   spin: Float32Array;
   /** Distance to the nearest neighbour, from the last force evaluation. */
   near: Float64Array;
+  /** Size factor: radius and mass relative to the kind's defaults. */
+  size: Float64Array;
   nextId: number;
   t: number;
   /** Energy radiated by black-hole pairs before merging (quadrupole flux, integrated). */
@@ -135,6 +153,11 @@ export interface World {
   gwMergerEnergy: number;
   swallowed: number;
   annihilations: number;
+  /** Bounces off white-hole horizons, and photons white holes have sent out. */
+  whBounces: number;
+  whEmitted: number;
+  /** Time since white holes last emitted. */
+  whClock: number;
   mergers: MergerEvent[];
   ringdowns: Ringdown[];
   /** Pairs of indices of particles created this step, for the renderer's flashes. */
@@ -157,12 +180,16 @@ export function createWorld(cap = 256): World {
     id: new Int32Array(cap),
     spin: new Float32Array(cap),
     near: new Float64Array(cap),
+    size: new Float64Array(cap),
     nextId: 1,
     t: 0,
     gwWork: 0,
     gwMergerEnergy: 0,
     swallowed: 0,
     annihilations: 0,
+    whBounces: 0,
+    whEmitted: 0,
+    whClock: 0,
     mergers: [],
     ringdowns: [],
     flashes: [],
@@ -185,6 +212,7 @@ function grow(w: World): void {
   w.m = f(w.m);
   w.q = f(w.q);
   w.near = f(w.near);
+  w.size = f(w.size);
   const kind = new Uint8Array(cap);
   kind.set(w.kind);
   w.kind = kind;
@@ -197,14 +225,19 @@ function grow(w: World): void {
   w.cap = cap;
 }
 
-/** Adds a particle and returns its index. `mass` overrides the kind's default (stars, black holes). */
-export function addParticle(w: World, kind: KindId, x: number, y: number, vx = 0, vy = 0, mass?: number): number {
+/**
+ * Adds a particle and returns its index. `mass` overrides the kind's default (stars, black and
+ * white holes). `size` scales both its radius and its mass.
+ */
+export function addParticle(w: World, kind: KindId, x: number, y: number, vx = 0, vy = 0, mass?: number, size = 1): number {
   if (w.n >= w.cap) grow(w);
   const spec = KINDS[K[kind]];
   const i = w.n++;
   w.x[i] = x;
   w.y[i] = y;
-  w.m[i] = mass ?? spec.mass;
+  const sz = kind === 'photon' ? 1 : Math.min(SIZE_MAX, Math.max(SIZE_MIN, size));
+  w.size[i] = sz;
+  w.m[i] = (mass ?? spec.mass) * sz;
   w.q[i] = spec.charge;
   w.kind[i] = K[kind];
   w.id[i] = w.nextId++;
@@ -238,6 +271,7 @@ export function removeParticle(w: World, i: number): void {
   w.id[i] = w.id[j];
   w.spin[i] = w.spin[j];
   w.near[i] = w.near[j];
+  w.size[i] = w.size[j];
 }
 
 export function kindOf(w: World, i: number): KindId {
@@ -248,9 +282,33 @@ export function horizonRadius(G: number, m: number): number {
   return (2 * G * m) / C2;
 }
 
-/** Contact radius of particle i (horizon for black holes). */
+export function isHole(kind: number): boolean {
+  return kind === K.blackhole || kind === K.whitehole;
+}
+
+/**
+ * Radius of particle i: the horizon for black and white holes; otherwise the kind's radius times
+ * the size factor. Stars and planets also grow (as the cube root of mass) when they merge.
+ */
 export function contactRadius(w: World, i: number, G: number): number {
-  return w.kind[i] === K.blackhole ? horizonRadius(G, w.m[i]) : KINDS[w.kind[i]].radius;
+  const k = w.kind[i];
+  if (isHole(k)) return horizonRadius(G, w.m[i]);
+  const spec = KINDS[k];
+  const s = w.size[i] || 1;
+  if (k === K.star || k === K.planet) return spec.radius * s * Math.cbrt(Math.max(w.m[i], 1e-9) / (spec.mass * s));
+  return spec.radius * s;
+}
+
+/**
+ * Sets particle i's size factor, scaling its mass in proportion (merger growth is kept).
+ * Photons have no size and are left alone.
+ */
+export function resizeParticle(w: World, i: number, size: number): void {
+  if (w.kind[i] === K.photon) return;
+  const s = Math.min(SIZE_MAX, Math.max(SIZE_MIN, size));
+  const old = w.size[i] || 1;
+  w.m[i] *= s / old;
+  w.size[i] = s;
 }
 
 // ---- forces ---------------------------------------------------------------------------------
@@ -288,8 +346,6 @@ export function computeForces(w: World, cfg: WorldConfig): number {
     near[i] = Infinity;
   }
   const lj = 24 * LJ_EPS;
-  const s2 = LJ_SIGMA * LJ_SIGMA;
-  const rc2 = LJ_RC * LJ_RC;
   for (let i = 0; i < n; i++) {
     const ki = kind[i];
     const si = KINDS[ki];
@@ -335,8 +391,11 @@ export function computeForces(w: World, cfg: WorldConfig): number {
         ax[j] -= (f / m[j]) * dx;
         ay[j] -= (f / m[j]) * dy;
       }
-      // Lennard-Jones between atoms (cut off at 2.5σ; force clamped at very short range).
-      if (ki === K.atom && kj === K.atom && r2 < rc2) {
+      // Lennard-Jones between atoms (cut off at 2.5σ; force clamped at very short range). Bigger
+      // atoms have a proportionally longer bond: σ scales with the pair's mean size.
+      const sig = ki === K.atom && kj === K.atom ? LJ_SIGMA * 0.5 * ((w.size[i] || 1) + (w.size[j] || 1)) : 0;
+      const s2 = sig * sig;
+      if (sig && r2 < 6.25 * s2) {
         const rr = Math.max(r2, 0.36 * s2);
         const sr2 = s2 / rr;
         const sr6 = sr2 * sr2 * sr2;
@@ -407,6 +466,69 @@ export function stepWorld(w: World, cfg: WorldConfig, dt: number): void {
   w.gwWork += p * dt;
   if (cfg.walls) reflect(w, cfg.walls.hx, cfg.walls.hy);
   events(w, cfg);
+  emitFromWhiteHoles(w, cfg, dt);
+}
+
+/**
+ * Each white hole sends out a photon every WHITE_HOLE_EMIT_DT, from just outside its horizon.
+ * Directions step by the golden angle, so the light spreads evenly and runs are repeatable.
+ */
+function emitFromWhiteHoles(w: World, cfg: WorldConfig, dt: number): void {
+  w.whClock += dt;
+  if (w.whClock < WHITE_HOLE_EMIT_DT) return;
+  w.whClock -= WHITE_HOLE_EMIT_DT;
+  let photons = 0;
+  const holes: number[] = [];
+  for (let i = 0; i < w.n; i++) {
+    if (w.kind[i] === K.photon) photons++;
+    else if (w.kind[i] === K.whitehole) holes.push(i);
+  }
+  if (!holes.length) return;
+  let added = false;
+  for (const i of holes) {
+    if (photons >= WHITE_HOLE_PHOTON_CAP) break;
+    const a = w.whEmitted * 2.399963229728653;
+    const r = horizonRadius(cfg.G, w.m[i]) * 1.05 + 0.2;
+    addParticle(w, 'photon', w.x[i] + r * Math.cos(a), w.y[i] + r * Math.sin(a), Math.cos(a), Math.sin(a));
+    w.whEmitted++;
+    photons++;
+    added = true;
+  }
+  if (added) computeForces(w, cfg);
+}
+
+/**
+ * Elastic bounce of particle o off the white hole wh: o is moved to just outside the horizon and
+ * the normal part of the relative velocity is reversed, sharing momentum by mass. Light is
+ * simply turned back outward.
+ */
+function bounce(w: World, cfg: WorldConfig, wh: number, o: number, rContact: number): void {
+  let nx = w.x[o] - w.x[wh];
+  let ny = w.y[o] - w.y[wh];
+  const d = Math.hypot(nx, ny) || 1e-9;
+  nx /= d;
+  ny /= d;
+  w.x[o] = w.x[wh] + nx * rContact * 1.001;
+  w.y[o] = w.y[wh] + ny * rContact * 1.001;
+  const rvn = (w.vx[o] - w.vx[wh]) * nx + (w.vy[o] - w.vy[wh]) * ny;
+  w.whBounces++;
+  if (rvn >= 0) return; // already moving apart
+  if (w.kind[o] === K.photon) {
+    w.vx[o] -= 2 * rvn * nx;
+    w.vy[o] -= 2 * rvn * ny;
+    const s = Math.hypot(w.vx[o], w.vy[o]) || 1;
+    w.vx[o] *= C / s;
+    w.vy[o] *= C / s;
+    return;
+  }
+  const M = w.m[wh] + w.m[o];
+  const jw = (2 * w.m[o] / M) * rvn; // change in the white hole's normal velocity
+  const jo = (2 * w.m[wh] / M) * rvn;
+  w.vx[wh] += jw * nx;
+  w.vy[wh] += jw * ny;
+  w.vx[o] -= jo * nx;
+  w.vy[o] -= jo * ny;
+  void cfg;
 }
 
 function kickAndRotate(w: World, cfg: WorldConfig, h: number, first: boolean): void {
@@ -557,7 +679,22 @@ function events(w: World, cfg: WorldConfig): void {
       const dx = w.x[j] - w.x[i];
       const dy = w.y[j] - w.y[i];
       const r = Math.hypot(dx, dy);
-      if (r > 30) continue;
+      // Holes are always checked, since a large one's horizon can be wider than 30.
+      if (r > 30 && !isHole(ki) && !isHole(kj)) continue;
+      const whI = ki === K.whitehole;
+      const whJ = kj === K.whitehole;
+      if (whI || whJ) {
+        // Nothing crosses a white-hole horizon inward: bounce off it. Two holes bounce when their
+        // horizons touch.
+        const wh = whI ? i : j;
+        const o = whI ? j : i;
+        const rContact = horizonRadius(G, w.m[wh]) + (isHole(w.kind[o]) ? horizonRadius(G, w.m[o]) : w.kind[o] === K.photon ? 0 : contactRadius(w, o, G));
+        if (r < rContact) {
+          bounce(w, cfg, wh, o, rContact);
+          changed = true;
+        }
+        continue;
+      }
       const bhI = ki === K.blackhole;
       const bhJ = kj === K.blackhole;
       if (bhI && bhJ) {
@@ -590,7 +727,7 @@ function events(w: World, cfg: WorldConfig): void {
         break;
       }
       if (cfg.merge && (ki === K.star || ki === K.planet) && (kj === K.star || kj === K.planet)) {
-        if (r < si.radius + KINDS[kj].radius) {
+        if (r < contactRadius(w, i, G) + contactRadius(w, j, G)) {
           mergeBodies(w, i, j);
           changed = true;
           j--;
@@ -622,6 +759,7 @@ function mergeBodies(w: World, i: number, j: number): void {
   w.vy[i] = (w.m[i] * w.vy[i] + w.m[j] * w.vy[j]) / M;
   w.kind[i] = M >= KINDS[K.star].mass * 0.5 ? K.star : w.kind[heavier];
   w.id[i] = w.id[heavier];
+  w.size[i] = w.size[heavier];
   w.m[i] = M;
   removeParticle(w, j);
 }
@@ -653,8 +791,8 @@ export function energy(w: World, cfg: WorldConfig): number {
     e += 0.5 * w.m[i] * (w.vx[i] ** 2 + w.vy[i] ** 2);
     if (cfg.g) e += w.m[i] * cfg.g * w.y[i];
   }
-  const s2 = LJ_SIGMA * LJ_SIGMA;
-  const shift = 4 * LJ_EPS * ((s2 / (LJ_RC * LJ_RC)) ** 6 - (s2 / (LJ_RC * LJ_RC)) ** 3);
+  // The cut-off shift depends only on rc/σ = 2.5, so it is the same for every pair size.
+  const shift = 4 * LJ_EPS * ((1 / 6.25) ** 6 - (1 / 6.25) ** 3);
   for (let i = 0; i < n; i++) {
     const ki = w.kind[i];
     if (ki === K.photon) continue;
@@ -667,7 +805,9 @@ export function energy(w: World, cfg: WorldConfig): number {
       const e2 = 0.5 * (si.soft * si.soft + sj.soft * sj.soft);
       e -= (cfg.G * w.m[i] * w.m[j]) / Math.sqrt(r2 + e2);
       if (w.q[i] && w.q[j]) e += (cfg.k * w.q[i] * w.q[j]) / Math.sqrt(r2 + COULOMB_SOFT * COULOMB_SOFT);
-      if (ki === K.atom && kj === K.atom && r2 < LJ_RC * LJ_RC) {
+      const sig = ki === K.atom && kj === K.atom ? LJ_SIGMA * 0.5 * ((w.size[i] || 1) + (w.size[j] || 1)) : 0;
+      const s2 = sig * sig;
+      if (sig && r2 < 6.25 * s2) {
         const sr6 = (s2 / Math.max(r2, 0.36 * s2)) ** 3;
         e += 4 * LJ_EPS * (sr6 * sr6 - sr6) - shift;
       }

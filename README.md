@@ -154,7 +154,7 @@ Bohm trajectories.
 `tests/ai.test.ts`: the AI prompt reader's request format, plan validation and error messages,
 with the network faked.
 
-`tests/case-studies.test.ts` checks every case study's structure. 112 tests in all.
+`tests/case-studies.test.ts` checks every case study's structure. 118 tests in all.
 
 ## AI reading of prompts (optional)
 

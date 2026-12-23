@@ -85,6 +85,19 @@
       <h3>Matter and antimatter</h3>
       <p>An electron and a positron, or a proton and an antiproton, that come within 0.35 length units annihilate into two photons emitted back to back from their centre of mass (Dirac 1930). Opposite charges attract, so pairs often swirl round each other first, a classical cartoon of positronium.</p>
 
+      <h3>White holes</h3>
+      <p class="speculative-label">Speculative</p>
+      <p>The complete Schwarzschild solution contains a white hole: the time reverse of a black hole, a region that matter and light can leave but never enter (Kruskal 1960; Szekeres 1960). <em>No white hole has ever been observed</em>, and Eardley (1974) showed that one surrounded by even a little matter would be unstable. The sandbox's white hole is a toy built on the parts of the theory that are clear:</p>
+      <ul>
+        <li><strong>Gravity:</strong> outside its horizon a white hole has the same geometry as a black hole of the same mass, so it attracts in exactly the same way.</li>
+        <li><strong>Nothing enters:</strong> anything that reaches its horizon bounces off elastically, sharing momentum by mass. Light is turned back outward. A white hole and a black hole bounce when their horizons touch instead of merging; general relativity gives no clear answer for that case.</li>
+        <li><strong>Light out:</strong> it sends out one photon every time unit, in directions that step by the golden angle, until 240 photons are in flight. Photons here carry no mass, so the white hole's mass does not change; that bookkeeping is a simplification.</li>
+      </ul>
+      <p>The <a href="#whitehole">White hole</a> experiment shows the same object on a Kruskal–Szekeres spacetime diagram.</p>
+
+      <h3>Size</h3>
+      <p>The Size slider gives every object a factor <em>s</em> from 0.1 to 100. Its radius becomes <em>s</em> times its kind's radius and its mass <em>s</em> times its kind's mass. Bodies of equal density would scale their mass as <em>s</em>³; the linear rule keeps a hundredfold planet from overwhelming everything else. Black and white holes have no surface: their horizon <code>2GM/c²</code> grows with their mass. Atoms bond at a distance proportional to their mean size (σ scales with <em>s</em>), so large atoms still form crystals and droplets. Photons have no size. By default, moving the slider resizes everything already placed; switch that off to size only new objects.</p>
+
       <h3>Numerical method</h3>
       <p>Kick–drift–kick leapfrog, with the magnetic rotation split symmetrically around the drift. The time step adapts every step to a small fraction of the shortest local time scale: <code>0.03 √(d / |a|)</code> and <code>0.06 d / |v|</code>, with <em>d</em> the distance to the nearest neighbour, plus 60 steps per gyration in a magnetic field. Near a merger the clock slows automatically so the last orbits take at least about a second each (switch this off with <em>Slow down near mergers</em>).</p>
 
@@ -96,6 +109,8 @@
         <li>A proton in a magnetic field circles with radius <code>mv/qB</code> to 10⁻³, with speed conserved to 10⁻¹².</li>
         <li>An electron placed by the orbit tool circles a proton; electron + positron gives two back-to-back photons; a black hole swallowing a planet conserves momentum.</li>
         <li>A mixed system of star, planets, a hydrogen-like pair and atoms conserves energy to 0.2% and momentum to 10⁻⁸.</li>
+        <li>A white hole pulls a planet exactly as a black hole of the same mass does. A planet falling onto one bounces off without ever crossing the horizon, with momentum conserved to 10⁻⁶, and it emits light at the set rate.</li>
+        <li>Size: a tenfold proton has ten times the mass and radius; a tenfold black hole has a tenfold horizon; atoms three times larger sit at rest three times farther apart.</li>
       </ul>
 
       <h3>Limitations</h3>
@@ -114,14 +129,17 @@
         <li>J. P. Boris (1970). Relativistic plasma simulation: optimization of a hybrid code. <em>Proceedings of the Fourth Conference on Numerical Simulation of Plasmas</em>, 3–67. Naval Research Laboratory.</li>
         <li>T. Damour and N. Deruelle (1981). Radiation reaction and angular momentum loss in small angle gravitational scattering. <em>Physics Letters A</em> 87, 81–84.</li>
         <li>P. A. M. Dirac (1930). On the annihilation of electrons and protons. <em>Mathematical Proceedings of the Cambridge Philosophical Society</em> 26, 361–375.</li>
+        <li>D. M. Eardley (1974). Death of white holes in the early universe. <em>Physical Review Letters</em> 33, 442–444. <a href="https://doi.org/10.1103/PhysRevLett.33.442">doi:10.1103/PhysRevLett.33.442</a></li>
         <li>A. Einstein (1915). Erklärung der Perihelbewegung des Merkur aus der allgemeinen Relativitätstheorie. <em>Sitzungsberichte der Königlich Preußischen Akademie der Wissenschaften</em>, 831–839.</li>
         <li>A. Einstein (1918). Über Gravitationswellen. <em>Sitzungsberichte der Königlich Preußischen Akademie der Wissenschaften</em>, 154–167.</li>
         <li>S. Husa, S. Khan, M. Hannam, M. Pürrer, F. Ohme, X. Jiménez Forteza and A. Bohé (2016). Frequency-domain gravitational waves from non-precessing black-hole binaries. I. New numerical waveforms and anatomy of the signal. <em>Physical Review D</em> 93, 044006. <a href="https://arxiv.org/abs/1508.07250">arXiv:1508.07250</a></li>
         <li>B. R. Iyer and C. M. Will (1995). Post-Newtonian gravitational radiation reaction for two-body systems: nonspinning bodies. <em>Physical Review D</em> 52, 6882–6893.</li>
         <li>J. E. Jones (1924). On the determination of molecular fields. II. <em>Proceedings of the Royal Society A</em> 106, 463–477.</li>
+        <li>M. D. Kruskal (1960). Maximal extension of Schwarzschild metric. <em>Physical Review</em> 119, 1743–1745. <a href="https://doi.org/10.1103/PhysRev.119.1743">doi:10.1103/PhysRev.119.1743</a></li>
         <li>P. C. Peters and J. Mathews (1963). Gravitational radiation from point masses in a Keplerian orbit. <em>Physical Review</em> 131, 435–440. <a href="https://doi.org/10.1103/PhysRev.131.435">doi:10.1103/PhysRev.131.435</a></li>
         <li>P. C. Peters (1964). Gravitational radiation and the motion of two point masses. <em>Physical Review</em> 136, B1224–B1232. <a href="https://doi.org/10.1103/PhysRev.136.B1224">doi:10.1103/PhysRev.136.B1224</a></li>
         <li>L. Rezzolla, E. Barausse, E. N. Dorband, D. Pollney, C. Reisswig, J. Seiler and S. Husa (2008). Final spin from the coalescence of two black holes. <em>Physical Review D</em> 78, 044002. <a href="https://arxiv.org/abs/0712.3541">arXiv:0712.3541</a></li>
+        <li>G. Szekeres (1960). On the singularities of a Riemannian manifold. <em>Publicationes Mathematicae Debrecen</em> 7, 285–301.</li>
       </ol>
     </div>
   </section>

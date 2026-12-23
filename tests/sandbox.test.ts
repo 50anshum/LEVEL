@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   C,
   DEFAULT_CONFIG,
+  KIND_INDEX,
+  WHITE_HOLE_EMIT_DT,
+  contactRadius,
+  horizonRadius,
+  resizeParticle,
   addParticle,
   computeForces,
   countKinds,
@@ -188,5 +193,78 @@ describe('sandbox: light, charges and antimatter', () => {
     expect(Math.abs((energy(w, c) - e0) / e0)).toBeLessThan(2e-3);
     const p1 = momentum(w);
     expect(Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1])).toBeLessThan(1e-8);
+  });
+});
+
+describe('white holes (speculative) and object size', () => {
+  it('a white hole pulls like a black hole of the same mass', () => {
+    const accel = (kind: 'whitehole' | 'blackhole') => {
+      const w = createWorld();
+      addParticle(w, kind, 0, 0);
+      addParticle(w, 'planet', 20, 0);
+      computeForces(w, cfg());
+      return w.ax[1];
+    };
+    expect(accel('whitehole')).toBeCloseTo(accel('blackhole'), 12);
+    expect(accel('whitehole')).toBeLessThan(0);
+  });
+
+  it('nothing crosses its horizon: a falling planet bounces off, conserving momentum', () => {
+    const w = createWorld();
+    addParticle(w, 'whitehole', 0, 0);
+    addParticle(w, 'planet', 10, 0);
+    const c = cfg({ gw: false });
+    const rh = horizonRadius(1, 100) + contactRadius(w, 1, 1);
+    const p0 = momentum(w);
+    let closest = Infinity;
+    let outward = false;
+    run(w, c, 6, 0.01, () => {
+      const pl = [...Array(w.n).keys()].find((i) => w.kind[i] === KIND_INDEX.planet)!;
+      const r = Math.hypot(w.x[pl] - w.x[0], w.y[pl] - w.y[0]);
+      closest = Math.min(closest, r);
+      if (w.whBounces > 0 && w.vx[pl] - w.vx[0] > 0) outward = true;
+      return false;
+    });
+    expect(w.whBounces).toBeGreaterThan(0);
+    expect(outward).toBe(true);
+    expect(closest).toBeGreaterThan(rh * 0.95);
+    const p1 = momentum(w);
+    expect(Math.abs(p1[0] - p0[0]) + Math.abs(p1[1] - p0[1])).toBeLessThan(1e-6);
+  });
+
+  it('sends out light at a steady rate, spread evenly', () => {
+    const w = createWorld();
+    addParticle(w, 'whitehole', 0, 0);
+    run(w, cfg(), 5.01, 0.05);
+    expect(w.whEmitted).toBe(Math.floor(5.01 / WHITE_HOLE_EMIT_DT));
+    expect(countKinds(w).photon).toBe(w.whEmitted);
+  });
+
+  it('size scales radius and mass; holes grow with their mass', () => {
+    const w = createWorld();
+    addParticle(w, 'proton', 0, 0, 0, 0, undefined, 10);
+    addParticle(w, 'blackhole', 50, 0, 0, 0, 100, 10);
+    addParticle(w, 'photon', 0, 50, 1, 0, undefined, 10);
+    expect(w.m[0]).toBeCloseTo(10);
+    expect(contactRadius(w, 0, 1)).toBeCloseTo(3.5);
+    expect(w.m[1]).toBeCloseTo(1000);
+    expect(contactRadius(w, 1, 1)).toBeCloseTo(horizonRadius(1, 1000));
+    expect(w.size[2]).toBe(1);
+    resizeParticle(w, 0, 0.5);
+    expect(w.m[0]).toBeCloseTo(0.5);
+    expect(contactRadius(w, 0, 1)).toBeCloseTo(0.175);
+  });
+
+  it('bigger atoms bond at a proportionally longer distance', () => {
+    const forceAt = (size: number, r: number) => {
+      const w = createWorld();
+      addParticle(w, 'atom', 0, 0, 0, 0, undefined, size);
+      addParticle(w, 'atom', r, 0, 0, 0, undefined, size);
+      computeForces(w, cfg({ G: 0 }));
+      return w.ax[1] * w.m[1];
+    };
+    const rMin = 2 ** (1 / 6) * 1.1;
+    expect(Math.abs(forceAt(1, rMin))).toBeLessThan(1e-9);
+    expect(Math.abs(forceAt(3, 3 * rMin))).toBeLessThan(1e-9);
   });
 });
