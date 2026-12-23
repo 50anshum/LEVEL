@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="10" fill="#0c1311"/>
+  <path d="M8 16h48M8 32h48M8 48h48M16 8v48M32 8v48M48 8v48" stroke="#a4d6be" stroke-opacity=".14" stroke-width="1"/>
+  <!-- mirrored E then mirrored L -->
+  <g fill="#b9ff3c">
+    <path d="M12 14H30V50H12V44H24V35H15V29H24V20H12Z"/>
+    <path d="M50 14h-6v30h-10v6h16z"/>
+  </g>
+</svg>

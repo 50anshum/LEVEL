@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Particle Playground: see what you can do with particles | LEVEL, by anshum</title>
+<meta name="description" content="Physics simulations in the browser that follow published theory: the double slit from electrons to galaxies, a sandbox for any mix of stars, black holes, protons, electrons and antimatter, black-hole mergers with gravitational waves, galaxy collisions, light bending, white holes on a Kruskal diagram, melting and boiling molecules, and a plain-English prompt box." />
+<!--HEAD-->
+<link rel="canonical" href="{{site}}lab/" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Particle Playground" />
+<meta property="og:description" content="Physics simulations in the browser that cite their sources and check themselves against known results." />
+<meta property="og:url" content="{{site}}lab/" />
+<link rel="stylesheet" href="/src/styles/lab.css" />
+<script type="module" src="/src/site/main.ts"></script>
+</head>
+<body class="lab-body">
+<!--HEADER-->
+<main id="main" class="lab">
+  <section class="lab-stage" aria-label="Simulation">
+    <div class="lab-toolbar" role="toolbar" aria-label="Simulation controls">
+      <button type="button" id="btn-play" aria-pressed="false">Play</button>
+      <button type="button" id="btn-step" title="Advance one frame (.)">Step</button>
+      <button type="button" id="btn-reset" title="Restart the preset (R)">Reset</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" id="tool-add" aria-pressed="true" title="Tap or drag on the canvas to interact">Add body</button>
+      <button type="button" id="tool-pan" aria-pressed="false" title="Drag to move the view">Pan</button>
+      <button type="button" id="btn-add" title="Add one at random (A)">Random</button>
+      <button type="button" id="btn-fit" title="Fit all bodies in view (F)">Fit view</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button type="button" id="btn-save" title="Download the canvas as a PNG image">Save PNG</button>
+      <button type="button" id="btn-share" title="Copy a link that opens this experiment with these settings">Copy link</button>
+      <button type="button" id="btn-full" title="Show the simulation full screen">Full screen</button>
+      <span id="fps" class="fps" aria-hidden="true"></span>
+    </div>
+    <div id="palette" class="palette" role="radiogroup" aria-label="Particle to add" hidden></div>
+    <div class="stage-wrap">
+      <canvas id="lab-canvas" role="img" tabindex="0" aria-label="Simulation canvas" aria-describedby="stage-hint"></canvas>
+      <div id="lab-status" class="lab-status" role="alert" hidden></div>
+      <p class="stage-hint" id="stage-hint">Tap to drop a body into a circular orbit, or drag to throw one. Scroll or pinch to zoom.</p>
+    </div>
+    <p id="lab-live" class="visually-hidden" aria-live="polite"></p>
+  </section>
+
+  <aside class="lab-panel" aria-label="Experiment settings">
+    <div class="lab-tabs" role="tablist" aria-label="Particle Playground sections">
+      <button type="button" role="tab" id="tab-simulate" aria-controls="pane-simulate" aria-selected="true">Simulate</button>
+      <button type="button" role="tab" id="tab-notes" aria-controls="pane-notes" aria-selected="false" tabindex="-1">Physics notes</button>
+    </div>
+    <div id="pane-simulate" role="tabpanel" aria-labelledby="tab-simulate">
+    <h1>Particle Playground</h1>
+    <p class="lab-tagline">See what you can do with particles.</p>
+
+    <form id="prompt-form" class="prompt-form" autocomplete="off">
+      <label for="prompt-input">Describe a simulation</label>
+      <div class="prompt-row">
+        <textarea id="prompt-input" rows="2" placeholder="two heavy particles orbiting with a light one" aria-describedby="prompt-help"></textarea>
+        <button type="submit">Run</button>
+      </div>
+      <p class="help" id="prompt-help">Plain English. Enter runs it. If something can’t be simulated, you’ll see why and what to try instead.</p>
+      <div id="prompt-examples" class="prompt-examples" aria-label="Example prompts"></div>
+      <div id="prompt-result" class="prompt-result" role="status" hidden></div>
+    </form>
+
+    <details id="ai-box" class="ai-box">
+      <summary>AI reading of prompts: <span id="ai-state">off</span></summary>
+      <p class="help">Optional. With your own API key, a language model reads the prompt instead of the built-in rules. Its plan is checked against the same limits as the controls, and if it fails the rules take over.</p>
+      <label class="check"><input type="checkbox" id="ai-enabled" /> Use an AI model</label>
+      <label for="ai-provider">Provider</label>
+      <select id="ai-provider">
+        <option value="nvidia">NVIDIA (build.nvidia.com)</option>
+        <option value="openai">Another OpenAI-compatible API</option>
+      </select>
+      <label for="ai-base">API address</label>
+      <input id="ai-base" type="text" inputmode="url" spellcheck="false" autocomplete="off" aria-describedby="ai-base-help" />
+      <p class="help" id="ai-base-help">NVIDIA blocks calls straight from web pages, so requests go through a relay: <code>/api/nvidia/v1</code> while running <code>npm run dev</code>, or your own relay online.</p>
+      <label for="ai-model">Model</label>
+      <div class="ai-row">
+        <input id="ai-model" type="text" list="ai-models" spellcheck="false" autocomplete="off" />
+        <button type="button" id="ai-list">List models</button>
+      </div>
+      <datalist id="ai-models"></datalist>
+      <label for="ai-key">API key</label>
+      <input id="ai-key" type="password" spellcheck="false" autocomplete="off" aria-describedby="ai-key-help" />
+      <label class="check"><input type="checkbox" id="ai-remember" /> Remember the key on this device</label>
+      <p class="help" id="ai-key-help">The key stays in this browser and is sent only to the API address above. Without “remember”, it is forgotten when you close the tab.</p>
+      <div class="ai-row">
+        <button type="button" id="ai-test">Test the connection</button>
+        <button type="button" id="ai-forget">Forget the key</button>
+      </div>
+      <p id="ai-status" class="ai-status" role="status"></p>
+    </details>
+
+    <label for="exp-select">Experiment</label>
+    <select id="exp-select"></select>
+    <p class="exp-status-line"><span class="exp-status" id="exp-status">Established physics</span> <span class="exp-status-note" id="exp-status-note"></span></p>
+
+    <label for="preset-select">Preset</label>
+    <select id="preset-select"></select>
+    <p id="preset-desc"></p>
+    <p class="notes-links"><button type="button" id="btn-notes" class="link-button">How this works: physics notes</button></p>
+
+    <details open>
+      <summary>Parameters</summary>
+      <form id="param-form" aria-label="Simulation parameters"></form>
+    </details>
+
+    <section aria-labelledby="readout-title">
+      <h2 id="readout-title">Readout</h2>
+      <dl id="stats"></dl>
+      <figure class="series">
+        <canvas id="series-canvas" role="img" aria-label="Diagnostic plot"></canvas>
+        <figcaption><span id="series-caption"></span> <span id="series-hint"></span></figcaption>
+      </figure>
+    </section>
+
+    <details>
+      <summary>Keyboard shortcuts</summary>
+      <table class="keys">
+        <tbody>
+          <tr><th scope="row">Space</th><td>Play or pause</td></tr>
+          <tr><th scope="row">.</th><td>Step one frame</td></tr>
+          <tr><th scope="row">R</th><td>Reset preset</td></tr>
+          <tr><th scope="row">A</th><td>Add one at random</td></tr>
+          <tr><th scope="row">1–9, 0</th><td>Pick a particle (sandbox)</td></tr>
+          <tr><th scope="row">F</th><td>Fit view</td></tr>
+          <tr><th scope="row">+ / −</th><td>Zoom</td></tr>
+          <tr><th scope="row">Arrows</th><td>Pan</td></tr>
+          <tr><th scope="row">Shift-drag</th><td>Pan with the mouse</td></tr>
+        </tbody>
+      </table>
+    </details>
+
+    <p class="upcoming">Coming next: waves, heat, the Lorenz attractor, predator and prey, cellular automata and chemical reactions.</p>
+    </div>
+    <div id="pane-notes" role="tabpanel" aria-labelledby="tab-notes" hidden>
+      <label for="notes-topic">Topic</label>
+      <select id="notes-topic"></select>
+      <div id="notes-body" class="notes-body prose" tabindex="-1"></div>
+    </div>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Source for the link-preview images (public/og.png, public/og-lab.png). Regenerate with `npm run og`. -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  @font-face { font-family: 'Martian Mono'; src: url('../../node_modules/@fontsource-variable/martian-mono/files/martian-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; font-stretch: 75% 112.5%; }
+  @font-face { font-family: 'Newsreader'; font-style: italic; src: url('../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2') format('woff2'); font-weight: 200 800; }
+  @font-face { font-family: 'Newsreader'; src: url('../../node_modules/@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2') format('woff2'); font-weight: 200 800; }
+  :root { --paper: #0c1311; --ink: #e3ece5; --pencil: #93a79d; --lime: #b9ff3c; --margin: #ff6b86; }
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: var(--paper); }
+  body {
+    position: relative; color: var(--ink);
+    background-image:
+      linear-gradient(rgba(164,214,190,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(164,214,190,.12) 1px, transparent 1px),
+      linear-gradient(rgba(164,214,190,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(164,214,190,.05) 1px, transparent 1px);
+    background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+    background-position: -1px -1px;
+  }
+  .rule { position: absolute; left: 140px; top: 0; bottom: 0; width: 2px; background: var(--margin); opacity: .7; }
+  .text { position: absolute; left: 180px; top: 92px; }
+  .word { font-family: 'Martian Mono'; font-weight: 800; font-stretch: 112.5%; letter-spacing: -0.02em; font-size: 150px; line-height: 1; white-space: nowrap; }
+  .mirror { display: inline-block; transform: scaleX(-1); }
+  .axis { display: inline-block; width: 0; height: .8em; margin: 0 .05em; border-left: 3px dashed var(--lime); vertical-align: -0.04em; }
+  .by { font-family: 'Newsreader'; font-style: italic; color: var(--pencil); font-size: 46px; margin-top: 10px; }
+  .line { font-family: 'Newsreader'; font-size: 34px; margin-top: 34px; max-width: 760px; line-height: 1.3; }
+  .lab .word { font-size: 92px; letter-spacing: -0.03em; }
+  .small { font-family: 'Martian Mono'; font-weight: 700; font-stretch: 112.5%; font-size: 30px; }
+  .small .by { display: inline; font-size: 26px; margin: 0; }
+  svg { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<div class="rule"></div>
+<svg id="plot" width="1200" height="630"></svg>
+<div class="text" id="text"></div>
+<script>
+  const lab = new URLSearchParams(location.search).get('v') === 'lab';
+  const text = document.getElementById('text');
+  if (lab) {
+    document.body.classList.add('lab');
+    text.innerHTML = '<div class="small">LEV<span class="mirror">E</span><span class="mirror">L</span><span class="by">, by anshum</span></div>'
+      + '<div class="word" style="margin-top:44px">Particle<br>Playground</div>'
+      + '<div class="line">See what you can do with particles.</div>';
+  } else {
+    text.innerHTML = '<div class="word">LEV<span class="axis"></span><span class="mirror">E</span><span class="mirror">L</span></div>'
+      + '<div class="by">, by anshum</div>';
+  }
+  // A double-slit pattern plotted along the bottom right: cos² fringes under a sinc² envelope.
+  const svg = document.getElementById('plot');
+  const x0 = lab ? 660 : 700, x1 = 1140, yBase = 590, amp = lab ? 300 : 150;
+  const xc = (x0 + x1) / 2;
+  let d = '';
+  for (let px = x0; px <= x1; px += 1) {
+    const u = (px - xc) / 36;
+    const env = u === 0 ? 1 : (Math.sin(u * 0.55) / (u * 0.55)) ** 2;
+    const y = yBase - amp * env * Math.cos(u * 1.6) ** 2;
+    d += (px === x0 ? 'M' : 'L') + px + ' ' + y.toFixed(2);
+  }
+  svg.innerHTML = `<line x1="${x0 - 20}" y1="${yBase}" x2="${x1 + 20}" y2="${yBase}" stroke="rgba(164,214,190,.45)" stroke-width="2"/>`
+    + `<line x1="${xc}" y1="${yBase + 10}" x2="${xc}" y2="${yBase - amp - 30}" stroke="#b9ff3c" stroke-width="2" stroke-dasharray="6 6" opacity=".6"/>`
+    + `<path d="${d}" fill="none" stroke="#b9ff3c" stroke-width="4" stroke-linejoin="round" style="filter: drop-shadow(0 0 8px rgba(185,255,60,.55))"/>`;
+</script>
+</body>
+</html>

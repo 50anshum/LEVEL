@@ -1,0 +1,9 @@
+node_modules/
+dist/
+# generated from content/case-studies/*.md at build time
+work/
+*.log
+.DS_Store
+.env
+.env.*
+.claude/settings.local.json

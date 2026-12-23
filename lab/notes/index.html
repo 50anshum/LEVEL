@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Physics notes: theory and sources behind Particle Playground | LEVEL, by anshum</title>
+<meta name="description" content="The equations, numerical methods, validation tests and primary sources behind each Particle Playground simulation, with speculative models clearly labelled." />
+<!--HEAD-->
+<link rel="canonical" href="{{site}}lab/notes/" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="Physics notes for Particle Playground" />
+<meta property="og:description" content="Equations, methods, tests and primary sources for every simulation." />
+<meta property="og:url" content="{{site}}lab/notes/" />
+<script type="module" src="/src/site/main.ts"></script>
+</head>
+<body>
+<!--HEADER-->
+<main id="main" class="page notes">
+  <article class="row" aria-labelledby="notes-title">
+    <div class="margin">
+      <p class="margin-note">Updated with each new experiment.</p>
+    </div>
+    <div class="prose">
+      <nav class="lab-tabs" aria-label="Particle Playground sections">
+        <a href="{{base}}lab/">Simulate</a>
+        <a href="{{base}}lab/notes/" aria-current="page">Physics notes</a>
+      </nav>
+      <h1 id="notes-title">Physics notes</h1>
+      <p class="lede">What each simulation computes, which equations it solves, how it is checked, and where the physics comes from.</p>
+      <p>Every experiment carries one of two labels. <strong>Established physics</strong> means the model is standard textbook or peer-reviewed theory and the simulation is tested against known results. <strong>Speculative</strong> means physicists have not reached consensus; the experiment then names the single hypothesis it models, cites it, and says what is uncertain.</p>
+      <p>Simulations use dimensionless units with <code>G = 1</code> unless a section says otherwise.</p>
+    </div>
+  </article>
+
+  <section class="row" id="sandbox" aria-labelledby="sandbox-title">
+    <div class="margin">
+      <p>Established physics (classical forces; no quantum mechanics)</p>
+      <p class="margin-note">Tests: <code>tests/sandbox.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=sandbox">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="sandbox-title">Particle sandbox</h2>
+
+      <h3>What is simulated</h3>
+      <p>Ten kinds of particle share one two-dimensional world. Each pair interacts through every force that applies to both, all at once. Units: <code>G = 1</code>, Coulomb constant <code>k = 1</code>, and a speed of light <code>c = 10</code>, slow enough that relativistic effects show up on screen.</p>
+      <table>
+        <thead><tr><th scope="col">Particle</th><th scope="col">Mass</th><th scope="col">Charge</th><th scope="col">Feels</th></tr></thead>
+        <tbody>
+          <tr><td>Star, planet</td><td>100, 1</td><td>0</td><td>Gravity; merge on contact (optional)</td></tr>
+          <tr><td>Black hole</td><td>100 (adjustable)</td><td>0</td><td>Gravity; swallows anything inside <code>r = 2Gm/c²</code>; pairs radiate gravitational waves</td></tr>
+          <tr><td>Proton, antiproton</td><td>1</td><td>+2, −2</td><td>Gravity, electric force, magnetic field</td></tr>
+          <tr><td>Electron, positron</td><td>0.05</td><td>−2, +2</td><td>Gravity, electric force, magnetic field</td></tr>
+          <tr><td>Neutron</td><td>1</td><td>0</td><td>Gravity</td></tr>
+          <tr><td>Atom</td><td>1</td><td>0</td><td>Gravity and the Lennard-Jones force between atoms</td></tr>
+          <tr><td>Photon</td><td>0</td><td>0</td><td>Moves at <code>c</code>; bent by gravity; absorbed by black holes</td></tr>
+        </tbody>
+      </table>
+      <p>The electron is 1/20 of the proton’s mass rather than 1/1836, so its orbit stays visible at a usable time step.</p>
+
+      <h3>Forces</h3>
+      <ul>
+        <li><strong>Gravity</strong> between all massive particles, Newton’s law with Plummer softening sized to each kind (zero for black holes).</li>
+        <li><strong>Electric force</strong>, Coulomb’s law <code>F = k q₁q₂ / r²</code>, softened at 0.3 length units. Classically an electron orbiting a proton would radiate and spiral in; real atoms are stable only because of quantum mechanics. The softening stands in for that, and the model leaves out radiation from accelerated charges.</li>
+        <li><strong>Magnetic field</strong>, uniform along <code>z</code>. The Lorentz force <code>q v × B</code> turns velocities without changing speed. It is applied with the Boris rotation (Boris 1970), the standard method in plasma codes because it conserves speed exactly. A charge circles with radius <code>mv / |qB|</code>; protons and electrons go round in opposite directions.</li>
+        <li><strong>Atoms</strong> use the Lennard-Jones potential (Jones 1924) with <code>σ = 1.1</code>, cut off at 2.5σ, as in the particle gas experiment.</li>
+        <li><strong>Light</strong> moves at <code>c</code>. Gravity pulls it at twice the Newtonian rate, which gives Einstein’s weak-field deflection angle <code>4GM / (c² b)</code> for impact parameter <em>b</em> (Einstein 1915), twice the Newtonian prediction and the value confirmed by the 1919 eclipse expeditions. Close to a black hole this approximation fails; the Black hole experiment integrates exact Schwarzschild geodesics instead.</li>
+      </ul>
+
+      <h3>Black-hole binaries and gravitational waves</h3>
+      <p>Two orbiting masses radiate gravitational waves, which carry off energy and shrink the orbit. Each black-hole pair feels the 2.5 post-Newtonian radiation-reaction acceleration in harmonic gauge (Damour &amp; Deruelle 1981; Iyer &amp; Will 1995):</p>
+      <pre><code>a = (8/5) η (GM)² / (c⁵ r³) × [ (3v² + 17GM/3r) ṙ n − (v² + 3GM/r) v ]</code></pre>
+      <p>Here <code>M = m₁ + m₂</code>, <code>η = m₁m₂ / M²</code>, <em>r</em> and <em>v</em> are the separation and relative velocity, <em>n</em> the unit vector between the holes, and <em>ṙ</em> the radial speed. Averaged over an orbit this drains energy exactly at the rate of the quadrupole formula (Peters &amp; Mathews 1963), so a circular orbit shrinks as Peters (1964) found: <code>a⁴</code> falls linearly in time and the holes meet after</p>
+      <pre><code>t = (5/256) c⁵ a⁴ / (G³ m₁ m₂ M)</code></pre>
+      <p>The readout shows this estimate. As the orbit shrinks, the wave frequency (twice the orbital frequency) and amplitude both rise: the “chirp” LIGO detected from GW150914 (Abbott et al. 2016).</p>
+      <p><strong>Merger.</strong> The post-Newtonian expansion breaks down in the last orbit, where full numerical relativity is needed. The lab merges the holes when their horizons touch and takes the outcome from fits to numerical-relativity simulations of non-spinning holes:</p>
+      <ul>
+        <li>Mass radiated (Husa et al. 2016): <code>E/M = 0.0560η + 0.581η² − 0.961η³ + 3.352η⁴</code>, which is 4.8% for equal masses.</li>
+        <li>Remnant spin (Rezzolla et al. 2008): <code>a = 2√3 η − 3.454η² + 2.353η³</code>, which is 0.69 for equal masses.</li>
+        <li>Head-on collisions from rest radiate far less: about 0.13% of the mass for equal masses (Anninos &amp; Brandt 1998).</li>
+      </ul>
+      <p>How circular the final approach was decides between the two cases. The lab compares the pair’s angular momentum with a circular orbit’s at contact and blends smoothly between the head-on and inspiral values. <em>That blend is this lab’s own interpolation, not a published fit.</em> Recoil kicks are left out: the remnant keeps the centre-of-mass velocity.</p>
+      <p><strong>Ringdown.</strong> The new black hole settles by ringing at its fundamental quasinormal mode. Frequency and damping time come from the fits of Berti, Cardoso &amp; Will (2006), <code>Mω = 1.5251 − 1.1568 (1 − a)^0.1292</code> and <code>Q = 0.7 + 1.4187 (1 − a)^−0.499</code>. The plotted ringdown is a single damped sinusoid joined to the inspiral signal at contact: schematic, not a numerical-relativity waveform.</p>
+      <p><strong>The signal plot</strong> shows <code>h₊ ∝ Ïxx − Ïyy</code> from the quadrupole formula (Einstein 1918) for a distant observer looking down on the plane. It is computed from every massive particle, so a planet circling a star produces a weak, steady wave too.</p>
+
+      <h3>Matter and antimatter</h3>
+      <p>An electron and a positron, or a proton and an antiproton, that come within 0.35 length units annihilate into two photons emitted back to back from their centre of mass (Dirac 1930). Opposite charges attract, so pairs often swirl round each other first, a classical cartoon of positronium.</p>
+
+      <h3>Numerical method</h3>
+      <p>Kick–drift–kick leapfrog, with the magnetic rotation split symmetrically around the drift. The time step adapts every step to a small fraction of the shortest local time scale: <code>0.03 √(d / |a|)</code> and <code>0.06 d / |v|</code>, with <em>d</em> the distance to the nearest neighbour, plus 60 steps per gyration in a magnetic field. Near a merger the clock slows automatically so the last orbits take at least about a second each (switch this off with <em>Slow down near mergers</em>).</p>
+
+      <h3>Checked against</h3>
+      <ul>
+        <li>A circular black-hole binary shrinks at the Peters rate (within 5%), and the energy carried off matches the orbital energy lost (within 2%).</li>
+        <li>An equal-mass merger leaves 95.2% of the mass with spin 0.69, and momentum is conserved. A head-on collision radiates 0.13%.</li>
+        <li>Light passing a mass at <em>b</em> = 300 bends by 4GM/(c²b) to within 2%, at exactly speed c.</li>
+        <li>A proton in a magnetic field circles with radius <code>mv/qB</code> to 10⁻³, with speed conserved to 10⁻¹².</li>
+        <li>An electron placed by the orbit tool circles a proton; electron + positron gives two back-to-back photons; a black hole swallowing a planet conserves momentum.</li>
+        <li>A mixed system of star, planets, a hydrogen-like pair and atoms conserves energy to 0.2% and momentum to 10⁻⁸.</li>
+      </ul>
+
+      <h3>Limitations</h3>
+      <ul>
+        <li>No quantum mechanics: no atomic energy levels, no Pauli exclusion, no tunnelling.</li>
+        <li>Massive particles obey Newton’s laws, so a thrown particle can in principle exceed <code>c</code>; the throw tool caps launches at 0.95c.</li>
+        <li>Electromagnetic waves and radiation from accelerated charges are not modelled; the magnetic field is uniform and fixed.</li>
+        <li>Black holes are not spinning before they merge, and the world is a plane.</li>
+      </ul>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>B. P. Abbott et al. (LIGO Scientific and Virgo Collaborations) (2016). Observation of gravitational waves from a binary black hole merger. <em>Physical Review Letters</em> 116, 061102. <a href="https://doi.org/10.1103/PhysRevLett.116.061102">doi:10.1103/PhysRevLett.116.061102</a></li>
+        <li>P. Anninos and S. Brandt (1998). Head-on collision of two unequal mass black holes. <a href="https://arxiv.org/abs/gr-qc/9806031">arXiv:gr-qc/9806031</a></li>
+        <li>E. Berti, V. Cardoso and C. M. Will (2006). Gravitational-wave spectroscopy of massive black holes with the space interferometer LISA. <em>Physical Review D</em> 73, 064030. <a href="https://arxiv.org/abs/gr-qc/0512160">arXiv:gr-qc/0512160</a></li>
+        <li>J. P. Boris (1970). Relativistic plasma simulation: optimization of a hybrid code. <em>Proceedings of the Fourth Conference on Numerical Simulation of Plasmas</em>, 3–67. Naval Research Laboratory.</li>
+        <li>T. Damour and N. Deruelle (1981). Radiation reaction and angular momentum loss in small angle gravitational scattering. <em>Physics Letters A</em> 87, 81–84.</li>
+        <li>P. A. M. Dirac (1930). On the annihilation of electrons and protons. <em>Mathematical Proceedings of the Cambridge Philosophical Society</em> 26, 361–375.</li>
+        <li>A. Einstein (1915). Erklärung der Perihelbewegung des Merkur aus der allgemeinen Relativitätstheorie. <em>Sitzungsberichte der Königlich Preußischen Akademie der Wissenschaften</em>, 831–839.</li>
+        <li>A. Einstein (1918). Über Gravitationswellen. <em>Sitzungsberichte der Königlich Preußischen Akademie der Wissenschaften</em>, 154–167.</li>
+        <li>S. Husa, S. Khan, M. Hannam, M. Pürrer, F. Ohme, X. Jiménez Forteza and A. Bohé (2016). Frequency-domain gravitational waves from non-precessing black-hole binaries. I. New numerical waveforms and anatomy of the signal. <em>Physical Review D</em> 93, 044006. <a href="https://arxiv.org/abs/1508.07250">arXiv:1508.07250</a></li>
+        <li>B. R. Iyer and C. M. Will (1995). Post-Newtonian gravitational radiation reaction for two-body systems: nonspinning bodies. <em>Physical Review D</em> 52, 6882–6893.</li>
+        <li>J. E. Jones (1924). On the determination of molecular fields. II. <em>Proceedings of the Royal Society A</em> 106, 463–477.</li>
+        <li>P. C. Peters and J. Mathews (1963). Gravitational radiation from point masses in a Keplerian orbit. <em>Physical Review</em> 131, 435–440. <a href="https://doi.org/10.1103/PhysRev.131.435">doi:10.1103/PhysRev.131.435</a></li>
+        <li>P. C. Peters (1964). Gravitational radiation and the motion of two point masses. <em>Physical Review</em> 136, B1224–B1232. <a href="https://doi.org/10.1103/PhysRev.136.B1224">doi:10.1103/PhysRev.136.B1224</a></li>
+        <li>L. Rezzolla, E. Barausse, E. N. Dorband, D. Pollney, C. Reisswig, J. Seiler and S. Husa (2008). Final spin from the coalescence of two black holes. <em>Physical Review D</em> 78, 044002. <a href="https://arxiv.org/abs/0712.3541">arXiv:0712.3541</a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="slits" aria-labelledby="slits-title">
+    <div class="margin">
+      <p>Established physics</p>
+      <p class="margin-note">Tests: <code>tests/slits.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=slits">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="slits-title">Double slit</h2>
+
+      <h3>What is simulated</h3>
+      <p>A wave (light, or the de Broglie wave λ = h/p of a particle) passes through one to twelve slits and lands on a screen. The lab computes the complex amplitude behind each slit with the Fresnel diffraction integral in the paraxial approximation (Born &amp; Wolf, ch. 8):</p>
+      <pre><code>U(x, z) = (1 − i)/2 · [ΔC + i ΔS],   u = √(2/λz) · (y − x)</code></pre>
+      <p>Here C and S are the Fresnel integrals, evaluated across the slit edges y. Each slit's amplitude is added with its own phase and its own which-path marker. The same formula gives the near field (shadows of the slits, Talbot carpets) and the far field, where bright fringes sit λL/d apart. The top view shows the intensity at every distance from the slits to the screen. In far-field setups the distance axis is logarithmic, so the two beams can be seen leaving the slits, overlapping and forming fringes. Brightness is normalised at each distance, because the beam spreads and fades.</p>
+      <p>The dashed curve on the plot is the same set of slits with no interference: what bullets would give.</p>
+
+      <h3>Watching the slits</h3>
+      <p>Each slit's wave carries a marker state |m<sub>j</sub>⟩: a detector's record or a polarisation. The screen then sees</p>
+      <pre><code>I(x) = Σ_components | Σ_j A_j(x) m_j |²</code></pre>
+      <p>Identical markers leave full fringes. Orthogonal markers, a perfect record of the path, leave none. In between, the fringe visibility V and the which-path distinguishability D obey Englert's duality relation D² + V² ≤ 1, with equality for the pure states used here (Englert 1996; Scully, Englert &amp; Walther 1991). The <em>Detector strength</em> control is D, and the readout shows V and D² + V².</p>
+      <p><strong>Quantum eraser.</strong> Polarisers set horizontal and vertical on alternate slits mark the path, and the fringes vanish. A diagonal polariser in front of the screen projects both onto the same state: the path information is erased and the fringes return. The antidiagonal polariser gives the complementary fringes, and the two patterns add up to the fringeless one. Erasure sorts the particles; it never creates fringes from nothing. Walborn et al. (2002) did this with entangled photons and a real double slit. Here the polarisers act on classical light, which gives the same patterns.</p>
+      <p><strong>Decoherence.</strong> A gas molecule that hits a particle carries away which-path information. The lab treats the chosen fraction of particles as fully decohered: I = (1 − P)·I<sub>coherent</sub> + P·I<sub>incoherent</sub>. That is the limit Hornberger et al. (2003) observed with C₇₀ at higher gas pressures. The real dependence on pressure and momentum transfer is more detailed than this one number.</p>
+      <p><strong>Source size.</strong> Light from different points of a wide source arrives at slightly different angles, and in the paraxial approximation each angle shifts the whole pattern by z·θ. Averaging over the source reduces the visibility by |sinc(dθ/λ)|, the van Cittert–Zernike theorem (van Cittert 1934; Zernike 1938).</p>
+
+      <h3>Other experiments</h3>
+      <ul>
+        <li><strong>One particle at a time.</strong> Arrival positions are drawn at random from the computed intensity, so each dot is one detection and the pattern appears only statistically, as in Merli, Missiroli &amp; Pozzi (1976) and Tonomura et al. (1989). Electrons use the relativistic wavelength for 50 kV, 5.36 pm.</li>
+        <li><strong>Aharonov–Bohm effect.</strong> Magnetic flux Φ confined between the slits shifts the phase difference by 2πΦ/Φ₀ with Φ₀ = h/e, moving the fringes even though the electrons never meet the field (Aharonov &amp; Bohm 1959; Chambers 1960; Tonomura et al. 1986). For light, the same control acts as a thin glass plate over one slit.</li>
+        <li><strong>Three slits and the Born rule.</strong> Sorkin's combination ε = I<sub>ABC</sub> − I<sub>AB</sub> − I<sub>BC</sub> − I<sub>AC</sub> + I<sub>A</sub> + I<sub>B</sub> + I<sub>C</sub> vanishes whenever probabilities are squared amplitudes (Sorkin 1994). Sinha et al. (2010) measured it below 1% of the pattern; in the lab it is zero to rounding error, by construction.</li>
+        <li><strong>Talbot carpet.</strong> Behind a grating of period d, the light re-forms an image of the slits at z<sub>T</sub> = 2d²/λ and a half-period-shifted image at z<sub>T</sub>/2 (Talbot 1836; Rayleigh 1881). Twelve slits show the effect clearly in the middle; the edges of a finite grating blur it.</li>
+      </ul>
+
+      <h3>The wavepacket</h3>
+      <p>One preset solves the time-dependent Schrödinger equation iħ∂ψ/∂t = −(ħ²/2m)∇²ψ on a 256 × 128 grid with the split-step Fourier method (Feit, Fleck &amp; Steiger 1982), in units ħ = m = 1. Free motion is applied exactly in Fourier space, so the scheme conserves probability to rounding error. The slit screen absorbs (ψ = 0 inside it), as real foils do, and the grid edges absorb smoothly so nothing wraps round. A detector line adds up the probability current that crosses it, run after run.</p>
+      <p>The amber lines are de Broglie–Bohm trajectories, which follow the velocity field v = (ħ/m) Im(∇ψ/ψ) from starting points drawn from |ψ|² (Bohm 1952; Philippidis, Dewdney &amp; Hiley 1979). <em>This is an interpretation of quantum mechanics, not extra physics:</em> it predicts exactly the same detection pattern. One striking feature: in a symmetric setup no trajectory crosses the middle line, and the readout counts any that do.</p>
+
+      <h3>From electron to galaxy</h3>
+      <p>The size scale applies λ = h/(γmv) to objects from an electron to the Milky Way, 73 orders of magnitude in mass. Real experiments use their own apparatus:</p>
+      <ul>
+        <li>light, as Young did (1804);</li>
+        <li>electrons (Merli et al. 1976; Tonomura et al. 1989);</li>
+        <li>neutrons (Zeilinger et al. 1988);</li>
+        <li>helium atoms through slits 1 µm wide and 8 µm apart (Carnal &amp; Mlynek 1991);</li>
+        <li>C₆₀ at 220 m/s through a grating with a 100 nm period (Arndt et al. 1999);</li>
+        <li>molecules beyond 25,000 u with λ down to 53 fm, the current record, in a Talbot–Lau interferometer (Fein et al. 2019).</li>
+      </ul>
+      <p>The electron and neutron slit sizes are illustrative. Larger objects get hypothetical slits twice their size, twice that apart, and a screen 1 m or 1,000 slit spacings away, read by a detector as fine as 1 µm or the object itself.</p>
+      <p>The fringe spacing λL/d then shrinks below anything measurable. A detector of resolution w records only |sinc(w/Δx)| of the fringes. The readout gives the screen distance needed for fringes twice the detector's resolution, and how long the flight would take. For a cat that is farther than the observable universe is wide, and longer than its age many times over.</p>
+      <p>In practice decoherence would erase the fringes long before that: air molecules and thermal radiation scattering off a large object record its path almost instantly (Joos &amp; Zeh 1985). Putting a living organism such as a virus into a superposition has been proposed (Romero-Isart et al. 2010) but not done.</p>
+
+      <h3>Checked against</h3>
+      <ul>
+        <li>Fresnel integrals against tables (Abramowitz &amp; Stegun) to 10⁻⁶, and continuous where the algorithm switches method.</li>
+        <li>One slit: first dark band at λL/a, first side lobe at 4.7% of the peak. Two slits: bright fringes λL/d apart to 1%.</li>
+        <li>Duality: V = √(1 − D²) for every D tested. Crossed polarisers give V &lt; 0.03; a diagonal eraser gives V &gt; 0.99; diagonal + antidiagonal = no eraser, to 10⁻¹⁰.</li>
+        <li>Gas collisions: V = 1 − P. Source width: V = |sinc(dθ/λ)|. Three slits: Sorkin's ε below 10⁻¹². Talbot self-image at 2d²/λ and its half-period shift.</li>
+        <li>Wavelengths: C₆₀ at 220 m/s gives 2.52 pm; 50 kV electrons give 5.355 pm.</li>
+        <li>Wavepacket: probability conserved to 10⁻¹⁰, group velocity ħk/m, spreading σ² = σ₀² + (ħt/2mσ₀)² to 1%. Bohm trajectories never cross the axis, and the detector pattern is symmetric to 2%.</li>
+      </ul>
+
+      <h3>Limitations</h3>
+      <ul>
+        <li>Paraxial, scalar optics: accurate for slits several wavelengths wide and small angles. The lab warns below 3λ.</li>
+        <li>Two dimensions: slits are long and narrow, and the screen is a line.</li>
+        <li>Polarisers and detectors are ideal, and decoherence is all-or-nothing per particle.</li>
+        <li>Colours of light are a display approximation (after Dan Bruton's widely used fit), not a colorimetric calculation.</li>
+        <li>The size scale's apparatus for large objects is hypothetical; the point is the size of λ, not engineering.</li>
+      </ul>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>M. Abramowitz and I. A. Stegun, eds. (1964). <em>Handbook of Mathematical Functions</em>, ch. 7. National Bureau of Standards.</li>
+        <li>Y. Aharonov and D. Bohm (1959). Significance of electromagnetic potentials in the quantum theory. <em>Physical Review</em> 115, 485–491. <a href="https://doi.org/10.1103/PhysRev.115.485">doi:10.1103/PhysRev.115.485</a></li>
+        <li>M. Arndt, O. Nairz, J. Vos-Andreae, C. Keller, G. van der Zouw and A. Zeilinger (1999). Wave–particle duality of C₆₀ molecules. <em>Nature</em> 401, 680–682. <a href="https://doi.org/10.1038/44348">doi:10.1038/44348</a></li>
+        <li>D. Bohm (1952). A suggested interpretation of the quantum theory in terms of “hidden” variables. I. <em>Physical Review</em> 85, 166–179.</li>
+        <li>M. Born and E. Wolf (1999). <em>Principles of Optics</em>, 7th edition, chapters 8 and 10. Cambridge University Press.</li>
+        <li>O. Carnal and J. Mlynek (1991). Young’s double-slit experiment with atoms: a simple atom interferometer. <em>Physical Review Letters</em> 66, 2689–2692. <a href="https://doi.org/10.1103/PhysRevLett.66.2689">doi:10.1103/PhysRevLett.66.2689</a></li>
+        <li>R. G. Chambers (1960). Shift of an electron interference pattern by enclosed magnetic flux. <em>Physical Review Letters</em> 5, 3–5.</li>
+        <li>B.-G. Englert (1996). Fringe visibility and which-way information: an inequality. <em>Physical Review Letters</em> 77, 2154–2157.</li>
+        <li>M. D. Feit, J. A. Fleck and A. Steiger (1982). Solution of the Schrödinger equation by a spectral method. <em>Journal of Computational Physics</em> 47, 412–433.</li>
+        <li>Y. Y. Fein, P. Geyer, P. Zwick, F. Kiałka, S. Pedalino, M. Mayor, S. Gerlich and M. Arndt (2019). Quantum superposition of molecules beyond 25 kDa. <em>Nature Physics</em> 15, 1242–1245. <a href="https://doi.org/10.1038/s41567-019-0663-9">doi:10.1038/s41567-019-0663-9</a></li>
+        <li>K. Hornberger, S. Uttenthaler, B. Brezger, L. Hackermüller, M. Arndt and A. Zeilinger (2003). Collisional decoherence observed in matter wave interferometry. <em>Physical Review Letters</em> 90, 160401.</li>
+        <li>E. Joos and H. D. Zeh (1985). The emergence of classical properties through interaction with the environment. <em>Zeitschrift für Physik B</em> 59, 223–243.</li>
+        <li>P. G. Merli, G. F. Missiroli and G. Pozzi (1976). On the statistical aspect of electron interference phenomena. <em>American Journal of Physics</em> 44, 306–307.</li>
+        <li>C. Philippidis, C. Dewdney and B. J. Hiley (1979). Quantum interference and the quantum potential. <em>Il Nuovo Cimento B</em> 52, 15–28.</li>
+        <li>W. H. Press, S. A. Teukolsky, W. T. Vetterling and B. P. Flannery (1992). <em>Numerical Recipes in C</em>, 2nd edition, §6.9 (Fresnel integrals). Cambridge University Press.</li>
+        <li>Lord Rayleigh (1881). On copying diffraction-gratings, and on some phenomena connected therewith. <em>Philosophical Magazine</em> 11, 196–205.</li>
+        <li>O. Romero-Isart, M. L. Juan, R. Quidant and J. I. Cirac (2010). Toward quantum superposition of living organisms. <em>New Journal of Physics</em> 12, 033015.</li>
+        <li>M. O. Scully, B.-G. Englert and H. Walther (1991). Quantum optical tests of complementarity. <em>Nature</em> 351, 111–116.</li>
+        <li>U. Sinha, C. Couteau, T. Jennewein, R. Laflamme and G. Weihs (2010). Ruling out multi-order interference in quantum mechanics. <em>Science</em> 329, 418–421.</li>
+        <li>R. D. Sorkin (1994). Quantum mechanics as quantum measure theory. <em>Modern Physics Letters A</em> 9, 3119–3127.</li>
+        <li>H. F. Talbot (1836). Facts relating to optical science, No. IV. <em>Philosophical Magazine</em> 9, 401–407.</li>
+        <li>A. Tonomura, N. Osakabe, T. Matsuda, T. Kawasaki, J. Endo, S. Yano and H. Yamada (1986). Evidence for Aharonov–Bohm effect with magnetic field completely shielded from electron wave. <em>Physical Review Letters</em> 56, 792–795.</li>
+        <li>A. Tonomura, J. Endo, T. Matsuda, T. Kawasaki and H. Ezawa (1989). Demonstration of single-electron buildup of an interference pattern. <em>American Journal of Physics</em> 57, 117–120. <a href="https://doi.org/10.1119/1.16104">doi:10.1119/1.16104</a></li>
+        <li>P. H. van Cittert (1934). Die wahrscheinliche Schwingungsverteilung in einer von einer Lichtquelle direkt oder mittels einer Linse beleuchteten Ebene. <em>Physica</em> 1, 201–210.</li>
+        <li>S. P. Walborn, M. O. Terra Cunha, S. Pádua and C. H. Monken (2002). Double-slit quantum eraser. <em>Physical Review A</em> 65, 033818. <a href="https://arxiv.org/abs/quant-ph/0106078">arXiv:quant-ph/0106078</a></li>
+        <li>T. Young (1804). The Bakerian Lecture: experiments and calculations relative to physical optics. <em>Philosophical Transactions of the Royal Society</em> 94, 1–16.</li>
+        <li>A. Zeilinger, R. Gähler, C. G. Shull, W. Treimer and W. Mampe (1988). Single- and double-slit diffraction of neutrons. <em>Reviews of Modern Physics</em> 60, 1067–1073.</li>
+        <li>F. Zernike (1938). The concept of degree of coherence and its application to optical problems. <em>Physica</em> 5, 785–795.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="nbody" aria-labelledby="nbody-title">
+    <div class="margin">
+      <p>Established physics</p>
+      <p class="margin-note">Tests: <code>tests/nbody.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=nbody">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="nbody-title">N-body gravity</h2>
+
+      <h3>What is simulated</h3>
+      <p>Point masses in a plane attract each other by Newton’s law of gravitation. The state is every body’s position <em>q</em> and momentum <em>p</em>, evolved by Hamilton’s equations for</p>
+      <pre><code>H(q, p) = Σᵢ |pᵢ|² / 2mᵢ  −  Σᵢ&lt;ⱼ G mᵢ mⱼ / √(|qᵢ − qⱼ|² + ε²)</code></pre>
+      <p>With <code>ε = 0</code> this is exact Newtonian gravity. A positive <em>softening length</em> ε replaces the 1/r potential by the Plummer form, which keeps forces finite during close passes. Softening was introduced to N-body work by Aarseth (1963); Dehnen (2001) analyses the force error it causes. Softening changes the physics at separations comparable to ε, so the default for few-body presets is zero.</p>
+
+      <h3>Integrators</h3>
+      <table>
+        <thead>
+          <tr><th scope="col">Method</th><th scope="col">Order</th><th scope="col">Symplectic</th><th scope="col">Force evaluations per step</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Leapfrog (Störmer–Verlet, kick-drift-kick)</td><td>2</td><td>Yes</td><td>1</td></tr>
+          <tr><td>Yoshida 4th order</td><td>4</td><td>Yes</td><td>3</td></tr>
+          <tr><td>Classical Runge–Kutta (RK4)</td><td>4</td><td>No</td><td>4</td></tr>
+          <tr><td>Explicit Euler</td><td>1</td><td>No</td><td>1</td></tr>
+        </tbody>
+      </table>
+      <p><strong>Leapfrog</strong> (Verlet 1967) updates velocity by half a step, position by a full step, then velocity by another half step. It is time-reversible and symplectic: it preserves the phase-space structure of Hamiltonian flow.</p>
+      <p><strong>Yoshida’s method</strong> composes three leapfrog steps of lengths <code>w₁h, w₀h, w₁h</code> with <code>w₁ = 1/(2 − ∛2)</code> and <code>w₀ = −∛2/(2 − ∛2)</code>. The negative middle step cancels the leading error term, giving fourth order while staying symplectic. The same integrator was found independently by Forest and Ruth (1990).</p>
+      <p><strong>RK4 and Euler</strong> are included for comparison. Neither preserves the symplectic structure, so their energy error accumulates over time.</p>
+
+      <h3>Why symplectic matters</h3>
+      <p>Backward error analysis shows that a symplectic method exactly follows the flow of a slightly <em>modified</em> Hamiltonian that stays within O(hᵖ) of the true one for exponentially long times. The practical consequence: energy error oscillates but does not grow, and orbits do not spiral in or out (Hairer, Lubich and Wanner 2003). A non-symplectic method of the same order, such as RK4, can be more accurate over one orbit yet drift steadily over thousands. The lab’s energy plot shows this directly: switch the integrator and watch the curve.</p>
+      <p>Two exceptions are worth knowing. Merging bodies on contact is deliberately dissipative, so energy is not conserved when it is on. And a close encounter shorter than a few time steps breaks the assumptions of backward error analysis. The lab watches for this: if the energy jumps by more than 0.2% within one frame, it throws the frame away and redoes it with steps 8 times smaller, then 64 times smaller. If the jump survives that, it shows a warning, resets the energy baseline and carries on. Only a position or velocity that becomes infinite stops the run. Production codes handle close encounters with adaptive or regularised schemes, and use specialised splittings such as Wisdom and Holman (1991) for planetary systems.</p>
+
+      <h3>Massless tracer stars</h3>
+      <p>The galaxy-collision preset uses the <em>restricted</em> N-body method of Toomre and Toomre (1972): the two galaxy cores are point masses that attract each other, and thousands of stars are test particles that feel the cores but exert no force themselves. This costs O(stars × cores) instead of O(stars²), and it is how Toomre and Toomre first showed that tidal tails and bridges, like those of the Antennae and the Mice galaxies, are made by gravity alone. The stars take kick-drift-kick steps in the field of the cores at the start and end of each step, which is second-order accurate.</p>
+
+      <h3>Presets and where they come from</h3>
+      <ul>
+        <li><strong>Galaxy collision.</strong> Two equal cores on a bound orbit with eccentricity 0.8 and closest approach 1.0, each carrying 1,200 tracer stars on circular orbits out to radius 0.7. Both discs rotate prograde (in the same sense as the encounter), which Toomre and Toomre found produces the longest tails. Because the cores are bare point masses, nothing drains their orbital energy, so they keep swinging past each other; real galaxies merge because their dark-matter halos absorb that energy, which this model leaves out.</li>
+        <li><strong>Sandbox and prompt-built systems.</strong> A star and one planet to build on. Prompts like “two heavy particles orbiting with a light one” place the heavy bodies on a circular binary (or a rotating ring, Maxwell’s polygon solution, for three or more) and the light bodies on circular orbits well outside it.</li>
+        <li><strong>Figure-eight.</strong> Three equal masses on one figure-eight curve, found numerically by Moore (1993) and proved to exist by Chenciner and Montgomery (2000). Initial conditions: <code>x₁ = −x₂ = (0.97000436, −0.24308753)</code>, <code>x₃ = 0</code>, <code>v₃ = (−0.93240737, −0.86473146)</code>, <code>v₁ = v₂ = −v₃/2</code>. Period ≈ 6.32591398, total angular momentum zero.</li>
+        <li><strong>Star and planet.</strong> A circular Kepler orbit. Kepler’s third law gives <code>T = 2π √(a³ / G(M + m))</code>.</li>
+        <li><strong>Binary stars with a planet.</strong> An equal-mass circular binary with separation d and a circumbinary planet at 3.7 d. Holman and Wiegert (1999) find circumbinary orbits are stable beyond roughly 2.4 d for this mass ratio and zero eccentricity.</li>
+        <li><strong>Trojans.</strong> Bodies at the triangular Lagrange points L4 and L5. These are linearly stable when the primary-to-secondary mass ratio exceeds about 24.96 (Gascheau’s condition; see Murray and Dermott 1999). The preset uses 100. One Trojan is displaced to show tadpole libration.</li>
+        <li><strong>Rotating cluster.</strong> A seeded random disc rotating below circular speed, so it collapses and fragments. Illustrative rather than a model of a real system.</li>
+      </ul>
+
+      <h3>How the simulation is checked</h3>
+      <p>The automated test suite runs on every commit and asserts:</p>
+      <ul>
+        <li>A circular two-body orbit’s period matches Kepler’s third law to 1 part in 10⁴ with leapfrog and 1 part in 10⁷ with Yoshida.</li>
+        <li>Energy error stays below 10⁻⁵ (leapfrog) and 10⁻⁹ (Yoshida) over 100 orbits, and does not grow with run length; Euler’s does.</li>
+        <li>Halving the time step cuts the error by about 4× for leapfrog and 16× for Yoshida and RK4, confirming their orders.</li>
+        <li>Linear momentum is conserved to round-off for every integrator, and angular momentum for leapfrog.</li>
+        <li>Leapfrog run forward then backward returns to its starting point.</li>
+        <li>The figure-eight returns to its initial configuration after one period, with energy ≈ −1.2871 and zero angular momentum.</li>
+        <li>Trojans remain near 60° from the planet after 20 orbits.</li>
+        <li>A tracer on a circular orbit keeps its radius, and the galaxy cores start with exactly the energy and angular momentum of the intended orbit.</li>
+      </ul>
+
+      <h3>Limitations</h3>
+      <ul>
+        <li>Motion is two-dimensional and Newtonian; there is no relativity, radiation or tidal physics in this experiment.</li>
+        <li>Forces use direct summation, O(n²) per evaluation. The lab caps work per frame and shows “capped” when simulated time falls behind the speed setting. Large-N codes use tree or fast multipole methods instead.</li>
+        <li>The time step is fixed. Very eccentric orbits and close encounters need small steps or softening.</li>
+      </ul>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>S. J. Aarseth (1963). Dynamical evolution of clusters of galaxies, I. <em>Monthly Notices of the Royal Astronomical Society</em> 126, 223–255. <a href="https://doi.org/10.1093/mnras/126.3.223">doi:10.1093/mnras/126.3.223</a></li>
+        <li>A. Chenciner and R. Montgomery (2000). A remarkable periodic solution of the three-body problem in the case of equal masses. <em>Annals of Mathematics</em> 152, 881–901. <a href="https://arxiv.org/abs/math/0011268">arXiv:math/0011268</a></li>
+        <li>W. Dehnen (2001). Towards optimal softening in three-dimensional N-body codes, I. Minimizing the force error. <em>Monthly Notices of the Royal Astronomical Society</em> 324, 273–291. <a href="https://doi.org/10.1046/j.1365-8711.2001.04237.x">doi:10.1046/j.1365-8711.2001.04237.x</a></li>
+        <li>E. Forest and R. D. Ruth (1990). Fourth-order symplectic integration. <em>Physica D</em> 43, 105–117.</li>
+        <li>E. Hairer, C. Lubich and G. Wanner (2003). Geometric numerical integration illustrated by the Störmer–Verlet method. <em>Acta Numerica</em> 12, 399–450. <a href="https://doi.org/10.1017/S0962492902000144">doi:10.1017/S0962492902000144</a></li>
+        <li>M. J. Holman and P. A. Wiegert (1999). Long-term stability of planets in binary systems. <em>The Astronomical Journal</em> 117, 621–628. <a href="https://doi.org/10.1086/300695">doi:10.1086/300695</a></li>
+        <li>C. Moore (1993). Braids in classical dynamics. <em>Physical Review Letters</em> 70, 3675–3679. <a href="https://doi.org/10.1103/PhysRevLett.70.3675">doi:10.1103/PhysRevLett.70.3675</a></li>
+        <li>C. D. Murray and S. F. Dermott (1999). <em>Solar System Dynamics</em>. Cambridge University Press.</li>
+        <li>A. Toomre and J. Toomre (1972). Galactic bridges and tails. <em>The Astrophysical Journal</em> 178, 623–666. <a href="https://doi.org/10.1086/151823">doi:10.1086/151823</a></li>
+        <li>L. Verlet (1967). Computer “experiments” on classical fluids, I. <em>Physical Review</em> 159, 98–103. <a href="https://doi.org/10.1103/PhysRev.159.98">doi:10.1103/PhysRev.159.98</a></li>
+        <li>J. Wisdom and M. Holman (1991). Symplectic maps for the n-body problem. <em>The Astronomical Journal</em> 102, 1528–1538. <a href="https://doi.org/10.1086/115978">doi:10.1086/115978</a></li>
+        <li>H. Yoshida (1990). Construction of higher order symplectic integrators. <em>Physics Letters A</em> 150, 262–268. <a href="https://doi.org/10.1016/0375-9601(90)90092-3">doi:10.1016/0375-9601(90)90092-3</a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="blackhole" aria-labelledby="blackhole-title">
+    <div class="margin">
+      <p>Established physics</p>
+      <p class="margin-note">Tests: <code>tests/schwarzschild.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=blackhole">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="blackhole-title">Black hole</h2>
+
+      <h3>What is simulated</h3>
+      <p>Free particles and light rays moving through the spacetime of a non-rotating, uncharged black hole: the Schwarzschild (1916) solution of Einstein’s equations. Units are <code>G = c = M = 1</code>, so distances are in units of the mass M (for the Sun, M ≈ 1.48 km) and every Schwarzschild black hole looks the same at its own scale. Motion is confined to the equatorial plane, which loses no generality: by symmetry every geodesic stays in one plane.</p>
+      <pre><code>ds² = −(1 − 2M/r) dt² + dr² / (1 − 2M/r) + r² dφ²</code></pre>
+      <p>Each path conserves its energy <code>E = (1 − 2M/r) dt/dλ</code> and angular momentum <code>L = r² dφ/dλ</code>. The radial motion is then a one-dimensional problem (Misner, Thorne and Wheeler 1973, ch. 25; Chandrasekhar 1983, ch. 3):</p>
+      <pre><code>massive:  d²r/dτ² = −M/r² + L²/r³ − 3ML²/r⁴
+light:    d²r/dλ² =         L²/r³ − 3ML²/r⁴</code></pre>
+      <p>The last term has no Newtonian counterpart. It makes orbits precess, creates an innermost stable circular orbit, and lets light circle the hole.</p>
+
+      <h3>Landmarks drawn on the page</h3>
+      <ul>
+        <li><strong>Horizon, r = 2M.</strong> Nothing that crosses it comes back.</li>
+        <li><strong>Photon sphere, r = 3M.</strong> Light can orbit here, unstably. Light arriving from far away with impact parameter <code>b &lt; 3√3 M ≈ 5.196 M</code> is captured; with larger b it escapes, deflected.</li>
+        <li><strong>Innermost stable circular orbit (ISCO), r = 6M.</strong> Circular orbits exist down to 3M but are unstable inside 6M. In accretion discs this is roughly where gas stops orbiting and plunges.</li>
+      </ul>
+
+      <h3>Two clocks</h3>
+      <p>The <em>Clock</em> setting chooses the time that drives the animation. With <em>proper time τ</em>, each particle advances by its own wristwatch: a particle dropped from rest at 10M reaches r = 0 after <code>(π/2)√(R³/2M) ≈ 35 M</code>. With the <em>distant observer’s time t</em>, the same particle slows, dims and freezes just outside the horizon, because <code>dt/dτ = E/(1 − 2M/r)</code> grows without bound there. Both are correct descriptions of one event. The dimming drawn near the horizon uses the gravitational redshift factor √(1 − 2M/r).</p>
+
+      <h3>Numerical method</h3>
+      <p>The radial equation is integrated with leapfrog, which is symplectic and time-reversible, so the conserved quantities do not drift. The angle φ and coordinate time t are accumulated with the trapezoid rule. The step shrinks near the hole (in proportion to r^{3/2}) and whenever r would change by more than 3% in one step. Launches from the canvas use velocities measured by a static observer at the launch point: a particle with local speed v has <code>E = γ√(1 − 2M/r)</code> and <code>L = γ r v_φ</code>.</p>
+      <p>The newtonian “ghost” in the precession preset starts from the same closest approach and is given the Newtonian ellipse with the same farthest point. It closes on itself every orbit; the relativistic orbit does not.</p>
+
+      <h3>How the simulation is checked</h3>
+      <ul>
+        <li>A circular orbit keeps its radius to 10⁻⁹ and turns at exactly <code>dφ/dt = √(M/r³)</code>, Kepler’s law, which happens to hold exactly in Schwarzschild coordinates.</li>
+        <li>Radial infall from rest reaches r = 0 in proper time <code>(π/2)√(R³/2M)</code> to 0.5%, and in the distant clock stalls within 0.5% of the horizon.</li>
+        <li>The constraint <code>E² = ṙ² + V(r)</code> holds to 2×10⁻⁵ along an eccentric orbit.</li>
+        <li>The angle between periapses matches an independent quadrature of the orbit integral to 2×10⁻⁴ rad, and its excess over 2π agrees with Einstein’s (1915) <code>6πM/p</code> to the expected O(M/p).</li>
+        <li>Perturbed circular orbits survive at 7M and plunge at 5.5M.</li>
+        <li>Light with b = 3√3M − 0.01 is captured; with b = 3√3M + 0.01 it escapes.</li>
+        <li>Light passing at b = 200M is deflected by 4M/b to 5%.</li>
+      </ul>
+
+      <h3>Limitations</h3>
+      <ul>
+        <li>No spin (Kerr), no charge, no matter or radiation affecting the geometry.</li>
+        <li>The picture shows coordinates (r, φ), not what a camera would see. Ray-traced images of a black hole with a disc were first computed by Luminet (1979).</li>
+      </ul>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>S. Chandrasekhar (1983). <em>The Mathematical Theory of Black Holes</em>. Oxford University Press.</li>
+        <li>A. Einstein (1915). Erklärung der Perihelbewegung des Merkur aus der allgemeinen Relativitätstheorie. <em>Sitzungsberichte der Königlich Preußischen Akademie der Wissenschaften</em>, 831–839.</li>
+        <li>J.-P. Luminet (1979). Image of a spherical black hole with thin accretion disk. <em>Astronomy and Astrophysics</em> 75, 228–235.</li>
+        <li>C. W. Misner, K. S. Thorne and J. A. Wheeler (1973). <em>Gravitation</em>. W. H. Freeman.</li>
+        <li>K. Schwarzschild (1916). Über das Gravitationsfeld eines Massenpunktes nach der Einsteinschen Theorie. <em>Sitzungsberichte der Königlich Preußischen Akademie der Wissenschaften</em>, 189–196. English translation: <a href="https://arxiv.org/abs/physics/9905030">arXiv:physics/9905030</a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="whitehole" aria-labelledby="whitehole-title">
+    <div class="margin">
+      <p>Established physics (never observed)</p>
+      <p class="margin-note">Tests: <code>tests/kruskal.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=whitehole">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="whitehole-title">White hole</h2>
+
+      <h3>What is simulated</h3>
+      <p>The complete Schwarzschild spacetime, drawn in the coordinates found independently by Kruskal (1960) and Szekeres (1960). In these coordinates light always travels at 45°, the horizons are the two diagonals, and the singularity r = 0 is the pair of hyperbolas <code>T² − X² = 1</code>:</p>
+      <pre><code>T² − X² = (1 − r/2M) e^{r/2M}
+region I:  X = √(r/2M − 1) e^{r/4M} cosh(t/4M),  T = √(r/2M − 1) e^{r/4M} sinh(t/4M)</code></pre>
+      <p>The diagram has four regions: our exterior (I), the black-hole interior (II), a second exterior (III), and the white-hole interior (IV). A white hole is the time reverse of a black hole: everything inside must leave, and nothing outside can enter. Flipping <code>T → −T</code> swaps the two, which is what the lab’s <em>Time reversal</em> switch does. Einstein’s equations are unchanged by the flip; only the direction of time differs.</p>
+
+      <h3>The worldline drawn</h3>
+      <p>A particle whose farthest distance from the hole is R follows the cycloid <code>r = (R/2)(1 + cos η)</code>, <code>τ = √(R³/8M)(η + sin η)</code>. In Kruskal coordinates this path has a closed form that is smooth across both horizons. With <code>a = √(R/2M − 1)</code>:</p>
+      <pre><code>T + X =  (a cos(η/2) + sin(η/2)) e^{r/4M} e^{+(a/2)(η + (R/4M)(η + sin η))}
+T − X = −(a cos(η/2) − sin(η/2)) e^{r/4M} e^{−(a/2)(η + (R/4M)(η + sin η))}</code></pre>
+      <p>As η runs from −π to π the particle leaves the white-hole singularity, crosses region IV into our exterior, stops at R, and falls into the black hole. Its proper time from end to end is finite, <code>π√(R³/8M)</code>. Tapping the diagram places a particle at rest at that event: a shift in Schwarzschild time t is a hyperbolic rotation of the Kruskal plane, so every such path is a rotated copy of this one.</p>
+
+      <h3>Why white holes are probably not out there</h3>
+      <p>The maximally extended Schwarzschild solution is eternal: it has a white hole in its past by construction. A black hole formed by collapsing matter has no white-hole region. Eardley (1974) showed that a white hole surrounded by even a little matter is unstable: infalling material piles up at its horizon and it quickly becomes a black hole. No white hole has been observed.</p>
+
+      <h3>How the simulation is checked</h3>
+      <ul>
+        <li>r computed back from (T, X) inverts the Kruskal relation to 10⁻⁹, and (r, t) → (T, X) → (r, t) round-trips.</li>
+        <li>Every point of the drawn worldline satisfies <code>T² − X² = (1 − r/2M) e^{r/2M}</code> to 10⁻⁹, and the path visits regions IV, I and II in that order.</li>
+        <li>The worldline is timelike everywhere: steeper than the 45° light lines.</li>
+        <li>The path is time-symmetric: its white-hole half is the mirror image of its black-hole half.</li>
+        <li>A shift in t preserves r.</li>
+      </ul>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>D. M. Eardley (1974). Death of white holes in the early universe. <em>Physical Review Letters</em> 33, 442–444. <a href="https://doi.org/10.1103/PhysRevLett.33.442">doi:10.1103/PhysRevLett.33.442</a></li>
+        <li>M. D. Kruskal (1960). Maximal extension of Schwarzschild metric. <em>Physical Review</em> 119, 1743–1745. <a href="https://doi.org/10.1103/PhysRev.119.1743">doi:10.1103/PhysRev.119.1743</a></li>
+        <li>C. W. Misner, K. S. Thorne and J. A. Wheeler (1973). <em>Gravitation</em>, §31.5. W. H. Freeman.</li>
+        <li>G. Szekeres (1960). On the singularities of a Riemannian manifold. <em>Publicationes Mathematicae Debrecen</em> 7, 285–301. Reprinted in <em>General Relativity and Gravitation</em> 34 (2002).</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="whatif" aria-labelledby="whatif-title">
+    <div class="margin">
+      <p class="speculative-label">Speculative</p>
+      <p class="margin-note">One hypothesis among several. No observational evidence.</p>
+      <p class="margin-note">Tests: <code>tests/kruskal.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=whatif">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="whatif-title">What if? A black hole that turns into a white hole</h2>
+
+      <h3>The open question</h3>
+      <p>General relativity predicts a singularity inside every black hole, where its equations stop working. Most physicists expect a quantum theory of gravity to replace the singularity with something else, but there is no accepted theory and no observation that decides what. In standard semiclassical physics a black hole slowly evaporates by Hawking (1975) radiation over a time proportional to m³: about 10⁶⁷ years for the Sun’s mass.</p>
+
+      <h3>The hypothesis modelled</h3>
+      <p>Haggard and Rovelli (2015) proposed that quantum effects could make collapsing matter <em>bounce</em>: the black hole tunnels into a white hole and the matter comes back out. They built a spacetime that satisfies Einstein’s equations everywhere except in a bounded “quantum region”, and found:</p>
+      <ul>
+        <li>Quantum effects must reach outside the horizon, to about <code>r = (7/6)(2m) = 7m/3</code>.</li>
+        <li>For the shell itself the bounce is quick, of the order of the light-crossing time of the hole.</li>
+        <li>Seen from far away it takes a time proportional to m², <code>τ = 2k m²</code> in Planck units (their Eq. 22), with <code>k = 27(4b)^{b/2} / (b + 6)^{3 + b/2}</code>, about 0.06 for b = 1. The parameter b is not fixed by the model; the authors suggest roughly 1/2 to 2. The paper’s Eq. 42 gives 4k m² instead of 2k m², so treat the prefactor as uncertain by a factor of about 2.</li>
+      </ul>
+      <p>Because τ grows as m² while Hawking evaporation grows as m³, small primordial black holes would bounce long before they evaporate. In this model one of about 2×10²³ kg formed in the early universe would be exploding now; the authors suggest such bursts could be observable.</p>
+
+      <h3>What the lab draws, and what it does not</h3>
+      <p>The diagram plots radius against the distant observer’s time. Outside the quantum region the collapsing and re-expanding shell follows exact radial light rays of the Schwarzschild metric, <code>r + 2m ln(r/2m − 1) = ±t + const</code>. The quantum region has no classical description, so it is drawn as a hatched box and the path through it as a dotted line. For realistic masses the bounce time dwarfs everything else, so the time axis is broken and labelled with the real value. The diagram is schematic; the numbers in the readout come from the formulas above.</p>
+
+      <h3>Objections and alternatives</h3>
+      <ul>
+        <li><strong>Not derived from first principles.</strong> The quantum region is an ansatz. Later work tries to compute the tunnelling amplitude from loop quantum gravity (Christodoulou, Rovelli, Speziale and Vilensky 2016), and finds the lifetime could be longer than the minimum (Christodoulou and D’Ambrosio 2018).</li>
+        <li><strong>Hawking radiation and dissipation are left out.</strong> De Lorenzo and Perez (2016) argue a realistic version must be time-asymmetric.</li>
+        <li><strong>White holes may be unstable.</strong> Eardley’s (1974) instability could make the white-hole phase collapse again.</li>
+        <li><strong>The standard picture.</strong> Many physicists expect evaporation, with information loss or its recovery, as the endpoint instead of a bounce.</li>
+      </ul>
+
+      <h3>How it is checked</h3>
+      <p>The tests check the paper’s formulas as implemented: the quantum region reaches 7m/3, k(b) matches Eq. 22, the bounce time scales as m² and Hawking time as m³. They cannot check whether the hypothesis is true.</p>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>M. Christodoulou, C. Rovelli, S. Speziale and I. Vilensky (2016). Planck star tunneling time: an astrophysically relevant observable from background-free quantum gravity. <em>Physical Review D</em> 94, 084035. <a href="https://arxiv.org/abs/1605.05268">arXiv:1605.05268</a></li>
+        <li>M. Christodoulou and F. D’Ambrosio (2018). Characteristic time scales for the geometry transition of a black hole to a white hole from spinfoams. <a href="https://arxiv.org/abs/1801.03027">arXiv:1801.03027</a></li>
+        <li>T. De Lorenzo and A. Perez (2016). Improved black hole fireworks: asymmetric black-hole-to-white-hole tunneling scenario. <em>Physical Review D</em> 93, 124018. <a href="https://arxiv.org/abs/1512.04566">arXiv:1512.04566</a></li>
+        <li>D. M. Eardley (1974). Death of white holes in the early universe. <em>Physical Review Letters</em> 33, 442–444. <a href="https://doi.org/10.1103/PhysRevLett.33.442">doi:10.1103/PhysRevLett.33.442</a></li>
+        <li>H. M. Haggard and C. Rovelli (2015). Black hole fireworks: quantum-gravity effects outside the horizon spark black to white hole tunneling. <em>Physical Review D</em> 92, 104020. <a href="https://arxiv.org/abs/1407.0989">arXiv:1407.0989</a></li>
+        <li>S. W. Hawking (1975). Particle creation by black holes. <em>Communications in Mathematical Physics</em> 43, 199–220. <a href="https://doi.org/10.1007/BF02345020">doi:10.1007/BF02345020</a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="gas" aria-labelledby="gas-title">
+    <div class="margin">
+      <p>Established physics</p>
+      <p class="margin-note">Tests: <code>tests/lj.test.ts</code></p>
+      <p><a href="{{base}}lab/?exp=gas">Open in the lab</a></p>
+    </div>
+    <div class="prose">
+      <h2 id="gas-title">Particle gas, liquid and crystal</h2>
+
+      <h3>What is simulated</h3>
+      <p>Molecules in a two-dimensional box interacting through the Lennard-Jones potential (Jones 1924), the standard model of simple atoms such as argon. It is strongly repulsive at short range and weakly attractive further out:</p>
+      <pre><code>U(r) = 4ε[(σ/r)¹² − (σ/r)⁶]</code></pre>
+      <p>Units are reduced: σ (the atom’s size), ε (the depth of the attraction), the atomic mass and Boltzmann’s constant are all 1. For argon, ε/k ≈ 120 K, so a temperature of 1 is about 120 K. The minimum of U sits at <code>r = 2^{1/6} σ</code> with depth ε. The potential is cut off at 2.5σ and shifted so it is zero there, the usual practice since it saves most of the work.</p>
+      <p>This is the model of Rahman’s (1964) first molecular-dynamics simulation of liquid argon, and of Verlet’s (1967) work, whose integrator the lab uses.</p>
+
+      <h3>Numerical method</h3>
+      <ul>
+        <li><strong>Velocity Verlet</strong>, symplectic and time-reversible, so total energy is conserved when the thermostat is off.</li>
+        <li><strong>Cell list</strong>: the box is divided into cells at least 2.5σ wide, so each molecule only checks its own and neighbouring cells. This makes each step O(N) instead of O(N²).</li>
+        <li><strong>Berendsen thermostat</strong> (Berendsen et al. 1984): velocities are rescaled a little each step to pull the temperature toward the target. It is simple and stable but does not produce an exact canonical ensemble; that is acceptable for watching phase changes.</li>
+        <li><strong>Gravity</strong> is a uniform downward force; walls reflect molecules elastically.</li>
+      </ul>
+
+      <h3>What to look for</h3>
+      <ul>
+        <li><strong>Equipartition.</strong> In two dimensions each molecule has two degrees of freedom, so the mean kinetic energy is kT per molecule.</li>
+        <li><strong>Maxwell–Boltzmann speeds.</strong> In equilibrium, speeds follow <code>f(v) = (mv/kT) e^{−mv²/2kT}</code> with mean <code>√(πkT/2m)</code>. The panel plots the live histogram against this curve.</li>
+        <li><strong>Ideal-gas law.</strong> When the gas is dilute, the virial pressure <code>P = (NkT + ½Σ r·F)/A</code> approaches <code>ρkT</code>.</li>
+        <li><strong>Phases.</strong> Below about kT/ε ≈ 0.4 the molecules lock into a hexagonal crystal; above it a liquid coexists with its vapour; well above the critical temperature (near 0.46–0.53 in 2D, depending on the cutoff; Smit and Frenkel 1991) only gas remains. The lab’s “looks like” readout is a rough guide from temperature and density, not a measured phase.</li>
+        <li><strong>Mixing.</strong> Two colours of identical molecules spread into each other and never spontaneously separate: the second law of thermodynamics, as a statistical statement.</li>
+      </ul>
+
+      <h3>How the simulation is checked</h3>
+      <ul>
+        <li>The pair force is zero at <code>2^{1/6}σ</code> and the energy there is −ε (plus the cutoff shift).</li>
+        <li>The cell list gives the same forces as summing over all pairs, to 10⁻⁹.</li>
+        <li>With the thermostat off, energy per molecule drifts less than 5×10⁻³ over 4,000 steps, and total momentum stays zero to 10⁻⁹.</li>
+        <li>A dilute gas reproduces <code>P = ρkT</code> to 5%.</li>
+        <li>The mean speed matches the 2D Maxwell–Boltzmann value to 2%.</li>
+        <li>The thermostat brings the temperature to its target, and a cold lattice stays bound.</li>
+      </ul>
+
+      <h3>Toward chemistry</h3>
+      <p>Lennard-Jones molecules show physical changes (melting, boiling, mixing) but no chemical reactions: nothing bonds or breaks. Reaction kinetics with the Arrhenius law and reaction–diffusion patterns are planned as the next step.</p>
+
+      <h3>References</h3>
+      <ol class="refs">
+        <li>H. J. C. Berendsen, J. P. M. Postma, W. F. van Gunsteren, A. DiNola and J. R. Haak (1984). Molecular dynamics with coupling to an external bath. <em>The Journal of Chemical Physics</em> 81, 3684–3690. <a href="https://doi.org/10.1063/1.448118">doi:10.1063/1.448118</a></li>
+        <li>M. P. Allen and D. J. Tildesley (2017). <em>Computer Simulation of Liquids</em>, 2nd edition. Oxford University Press.</li>
+        <li>J. E. Jones (1924). On the determination of molecular fields, II. From the equation of state of a gas. <em>Proceedings of the Royal Society A</em> 106, 463–477. <a href="https://doi.org/10.1098/rspa.1924.0082">doi:10.1098/rspa.1924.0082</a></li>
+        <li>A. Rahman (1964). Correlations in the motion of atoms in liquid argon. <em>Physical Review</em> 136, A405–A411. <a href="https://doi.org/10.1103/PhysRev.136.A405">doi:10.1103/PhysRev.136.A405</a></li>
+        <li>B. Smit and D. Frenkel (1991). Vapor–liquid equilibria of the two-dimensional Lennard-Jones fluid(s). <em>The Journal of Chemical Physics</em> 94, 5663–5668.</li>
+        <li>L. Verlet (1967). Computer “experiments” on classical fluids, I. <em>Physical Review</em> 159, 98–103. <a href="https://doi.org/10.1103/PhysRev.159.98">doi:10.1103/PhysRev.159.98</a></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="row" id="prompt" aria-labelledby="prompt-title">
+    <div class="margin">
+      <p class="margin-note">Tests: <code>tests/prompt.test.ts</code></p>
+    </div>
+    <div class="prose">
+      <h2 id="prompt-title">The prompt box</h2>
+      <p>Typed descriptions are parsed by rules, not by an AI model, so they run offline and the same words always give the same result. The parser recognises experiments by keyword, reads counts (“two heavy”, “a light one”, “300 stars”, “3 protons and 3 electrons”), tells a head-on collision (“coming toward each other”) from an inspiral (“spiralling together”), integrators, time steps, temperatures in kelvin or reduced units, and masses in kilograms, solar masses or Planck masses. Every value is checked against the same limits as the sliders.</p>
+      <p>When a prompt cannot run, the lab says which of six things went wrong: unsupported physics, missing information, an ambiguous request, a value out of range, a time step that would be numerically unstable, or an experiment that is not built yet. It then shows what it understood, what the lab can do, and prompts that would work. Optionally, a language model can read the prompt instead, using your own API key (NVIDIA or any OpenAI-compatible provider). Its plan goes through the same checks: unknown experiments, presets and settings are reported, and out-of-range values are refused. If the model cannot be reached or declines, the lab says why and uses the rules. Setup, including the relay NVIDIA needs, is in <code>docs/AI.md</code>.</p>
+    </div>
+  </section>
+
+  <section class="row" id="upcoming" aria-labelledby="upcoming-title">
+    <div class="margin">
+      <p class="margin-note">Each gets its own section, with sources, when it ships.</p>
+    </div>
+    <div class="prose">
+      <h2 id="upcoming-title">Coming next</h2>
+      <ul>
+        <li>Double slit: classical interference fringes and a split-step Fourier Schrödinger solver</li>
+        <li>Wave equation, heat diffusion, Lorenz attractor, Lotka–Volterra predator and prey, cellular automata</li>
+        <li>Chemistry: Arrhenius reaction kinetics and Gray–Scott reaction–diffusion patterns</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<!--FOOTER-->
+</body>
+</html>
